@@ -122,8 +122,8 @@ unsigned char open_file(int fd) {
       open_flags = O_WRONLY;
     } else {
       // neither read nor write?
-      printf("We're bailing on BFS_EFCKU\n");
-      return BFS_EFCKU;
+      printf("We're bailing on BFS_EBADP\n");
+      return BFS_EBADP;
     }
   }
   open_flags |= (flags & BFS_O_CREAT) ? O_CREAT : 0;
@@ -188,8 +188,8 @@ void handle_packet(const unsigned char* data,
   printf("Handling packet:\n");
 
   if (length < 3) {
-    printf("Sending error: BFS_EFCKU\n");
-    send_error(BFS_EFCKU, seq_num, fd, 0);
+    printf("Sending error: BFS_EBADP\n");
+    send_error(BFS_EBADP, seq_num, fd, 0);
     return;
   }
 
@@ -216,13 +216,13 @@ void handle_packet(const unsigned char* data,
 
   case BFS_CERR: // Error
     // why is the client sending this?
-    send_error(BFS_EFCKU, seq_num, fd, 0);
+    send_error(BFS_EBADP, seq_num, fd, 0);
     return;
 
   case BFS_COPEN: // Open
     // 5 is the minimum length for an open packet
     if (length < 5) {
-      send_error(BFS_EFCKU, seq_num, fd, 0);
+      send_error(BFS_EBADP, seq_num, fd, 0);
       return;
     }
 
@@ -257,7 +257,7 @@ void handle_packet(const unsigned char* data,
     // 4 is the minimum length for a read packet
     if (length < 4) {
       printf("Bailing on efcku\n");
-      send_error(BFS_EFCKU, seq_num, fd, 0);
+      send_error(BFS_EBADP, seq_num, fd, 0);
       return;
     }
     
@@ -265,7 +265,7 @@ void handle_packet(const unsigned char* data,
     tmp = data[3];
     if (tmp > MAX_LEN-4) {
       printf("bailing on efcku for bytes read too many\n");
-      send_error(BFS_EFCKU, seq_num, fd, 0);
+      send_error(BFS_EBADP, seq_num, fd, 0);
       return;
     }
 
@@ -308,7 +308,7 @@ void handle_packet(const unsigned char* data,
     printf("Writing to %s\n", files[fd].path);
     // 4 is the minimum length for a write packet
     if (length < 4) {
-      send_error(BFS_EFCKU, seq_num, fd, 0);
+      send_error(BFS_EBADP, seq_num, fd, 0);
       return;
     }
 
@@ -354,7 +354,7 @@ void handle_packet(const unsigned char* data,
 
     // 4 is the minimum length for a seek packet
     if (length < 4) {
-      send_error(BFS_EFCKU, seq_num, fd, 0);
+      send_error(BFS_EBADP, seq_num, fd, 0);
       return;
     }
     
@@ -419,7 +419,7 @@ void handle_packet(const unsigned char* data,
   case BFS_CULNK: // Unlink
     if (length < 5 && data[3] > 0 && (data[3] + 4) <= length) {
       printf("Bailing on efcku\n");
-      send_error(BFS_EFCKU, seq_num, fd, 0);
+      send_error(BFS_EBADP, seq_num, fd, 0);
       return;
     }
 
@@ -457,7 +457,7 @@ void handle_packet(const unsigned char* data,
   case BFS_CMKDR: // Mkdir
     // 5 is the minimum length for a mkdir packet
     if (length < 5) {
-      send_error(BFS_EFCKU, seq_num, fd, 0);
+      send_error(BFS_EBADP, seq_num, fd, 0);
       return;
     }
 
@@ -467,7 +467,7 @@ void handle_packet(const unsigned char* data,
   case BFS_CRENM: // Rename
     // 5 is the minimum length for a rename packet
     if (length < 5) {
-      send_error(BFS_EFCKU, seq_num, fd, 0);
+      send_error(BFS_EBADP, seq_num, fd, 0);
       return;
     }
     

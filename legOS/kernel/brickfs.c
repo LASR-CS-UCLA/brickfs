@@ -33,7 +33,7 @@
 #define BFS_ENOENT  7
 #define BFS_ENOMEM  8
 #define BFS_ESQNC   9
-#define BFS_EFCKU   10
+#define BFS_EBADP   10
 #define BFS_ENOSYS  11
 
 // bitmasks for seek modes
@@ -217,7 +217,7 @@ int open(const char* pathname, int flags) {
 
   if(result) {
     switch (result) {
-    case BFS_EFCKU:  // Huh?
+    case BFS_EBADP:  // Huh?
     case BFS_EIO:
       // set eio errno
     case BFS_ENOMEM:
@@ -295,7 +295,7 @@ ssize_t write(int fd, const void* buf, size_t count) {
 
   if(result) {
     switch (result) {
-    case BFS_EFCKU:  // Huh?
+    case BFS_EBADP:  // Huh?
     case BFS_EIO:
       // set eio errno
     case BFS_ENOMEM:
@@ -375,7 +375,7 @@ ssize_t read(int fd, void* buf, size_t count) {
 
   if(result) {
     switch (result) {
-    case BFS_EFCKU:  // Huh?
+    case BFS_EBADP:  // Huh?
     case BFS_EIO:
       // set eio errno
     case BFS_ENOMEM:
@@ -425,7 +425,7 @@ off_t lseek(int fd, off_t offset, int whence) {
 
   if(result) {
     switch (result) {
-    case BFS_EFCKU:  // Huh?
+    case BFS_EBADP:  // Huh?
     case BFS_EIO:
       // set eio errno
     case BFS_ENOMEM:
@@ -477,7 +477,7 @@ int unlink(const char* pathname) {
 
   if(result) {
     switch (result) {
-    case BFS_EFCKU:  // Huh?
+    case BFS_EBADP:  // Huh?
     case BFS_EIO:
       // set eio errno
     case BFS_ENOMEM:
@@ -543,7 +543,7 @@ int rename(const char* oldpath, const char* newpath) {
 
   if(result) {
     switch (result) {
-    case BFS_EFCKU:  // Huh?
+    case BFS_EBADP:  // Huh?
     case BFS_EIO:
       // set eio errno
     case BFS_ENOMEM:

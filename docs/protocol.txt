@@ -101,7 +101,7 @@ The third byte will return the error number (errno) as follows:
              and 7 will be used to specify the sequence number that the
              server was expecting.  The client should retransmit the
 	     requested packet or risk losing data.
-10: EFCKU  - Malformed packet.  Parsing of the command packet failed.
+10: EBADP  - Malformed packet.  Parsing of the command packet failed.
 11: ENOSYS - Function not implemented.
 
 Errors not fitting into these error numbers will be returned as EIO.

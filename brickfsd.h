@@ -45,7 +45,7 @@ const char BFS_ROOT[] = "BFS_ROOT/";
 #define BFS_ENOENT  7
 #define BFS_ENOMEM  8
 #define BFS_ESQNC   9
-#define BFS_EFCKU   10
+#define BFS_EBADP   10
 #define BFS_ENOSYS  11
 
 #ifndef min
