@@ -155,10 +155,10 @@ unsigned char open_file(int fd) {
     case EACCES:
     default:
       return BFS_EIO;
-  } 
-
+    } 
+  }
   return BFS_EOK;
-
+  
 }
 
 // handle a BFS packet, service the request, and send a response
