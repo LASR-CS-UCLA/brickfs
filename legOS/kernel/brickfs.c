@@ -104,11 +104,9 @@ int bfs_send_recv_pkt(unsigned char length) {
     wait_event(&bfs_sleep, 0);
 
     cputs("wake ");
-    sleep(1);
     
     if (((bfs_in_buffer[0] & 0xf0)>>4) == BFS_CERR) {
       cputs("error");
-      sleep(1);
       if (bfs_in_buffer[3] == BFS_ESQNC) {
 	cputs("esqnc");
 	sleep(1);
@@ -177,10 +175,9 @@ int open(const char* pathname, int flags) {
   length = bfs_format_pkt(BFS_COPEN, fd, flags, strlen(pathname), pathname);
 
   cputs("send ");  
-  sleep(1);
   if(bfs_send_recv_pkt(length)) {
     cputs("sendf");
-    sleep(1);    
+    sleep(1);
     // set eio errno
     sem_post(&bfs_semaphore);
     return -1;

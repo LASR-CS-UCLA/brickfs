@@ -61,7 +61,7 @@ typedef struct {
   int fd;          // the local file descriptor
   int open;        // whether or not the file is currently open locally
   char* path;      // the path to the file (relative to BFS_ROOT)
-  char flags;      // The BrickFS open flags
+  unsigned char flags;      // The BrickFS open flags
   int file_offset; // the current file offset
   int whence;      // whether the file offset is relative to the beginning or the end
 } bfs_file;

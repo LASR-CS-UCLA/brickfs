@@ -44,12 +44,13 @@ int send_packet(unsigned char* pbuf, int len) {
     printf("Try number %d\n", tries);
   }
   printf("Out of loop\n");
-  if (((pbuf[0]&0xf0)>>4) == BFS_CERR) {
-    printf("pbuf is correct\n");
-  }
-  else {
-    printf("pbuf is totally FUCKED\n");
-  }
+  /*  if (((pbuf[0]&0xf0)>>4) == BFS_CERR) {
+      printf("pbuf is correct\n");
+      }
+      else {
+      printf("pbuf is totally FUCKED\n");
+      }
+  */
   return result;
 }
 
@@ -114,7 +115,9 @@ int close_file(int fd) {
 // return a BFSP errno on failure, zero on success.
 unsigned char open_file(int fd) {
   int open_flags = 0;
-  int flags = files[fd].flags;
+  unsigned int flags = files[fd].flags;
+
+  printf("Flags: %d\n", flags);
 
   // assemble the correct open flags
   if (flags & BFS_O_READ) {
@@ -131,6 +134,7 @@ unsigned char open_file(int fd) {
       open_flags = O_WRONLY;
     } else {
       // neither read nor write?
+      printf("We're bailing on BFS_EFCKU\n");
       return BFS_EFCKU;
     }
   }
@@ -141,6 +145,8 @@ unsigned char open_file(int fd) {
   // open the file
   strcpy(fullpath, BFS_ROOT);
   strcat(fullpath, files[fd].path);
+
+  printf("Really opening: %s\n", fullpath);
 
   files[fd].fd = open(fullpath, open_flags);
 
@@ -165,6 +171,7 @@ unsigned char open_file(int fd) {
       return BFS_EIO;
     } 
   }
+  printf("Returning OK\n");
   return BFS_EOK;
   
 }
@@ -199,6 +206,8 @@ void handle_packet(const unsigned char* data,
   printf("seq_num: %d\n",seq_num);
   fd = data[1];
   flags = data[2];
+  printf("filedes: %d\n",fd);
+  printf("flagsss: %d\n",flags);
   
   // check for the correct sequence number
   printf("Checking sequence number\n");
@@ -241,6 +250,8 @@ void handle_packet(const unsigned char* data,
     memcpy (files[fd].path, data+4, pathlength);
     files[fd].path[pathlength] = '\0';
     files[fd].flags = flags;
+
+    printf("Opening path: %s\n", files[fd].path);
 
     // TODO: strip off extra .. to avoid going below BFS_ROOT
 

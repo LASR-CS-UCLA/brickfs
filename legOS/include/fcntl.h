@@ -1,13 +1,13 @@
 #ifndef __fcntl_h__
 #define __fcntl_h__
 
-#define O_RDONLY 1
-#define O_WRONLY 2
-#define O_RDWR   3
+#define O_RDONLY 0x80 
+#define O_WRONLY 0x40
+#define O_RDWR   0xC0
 
-#define O_CREAT  4
-#define O_TRUNC  8
-#define O_APPEND 16
+#define O_CREAT  0x20
+#define O_TRUNC  0x10
+#define O_APPEND 0x08
 
 #include <mem.h>
 
