@@ -3,9 +3,9 @@
 
 #define MY_PORT  0x7
 
-#define DEST_HOST 0
-#define DEST_PORT 2
-#define DEST_ADDR ( DEST_HOST << 4 | DEST_PORT )
+#define DEST_HOST 0x0
+#define DEST_PORT 0x2
+#define DEST_ADDR ( (DEST_HOST << 4) | DEST_PORT )
 #define MAX_LEN 253
 
 const char BFS_ROOT[] = "BFS_ROOT/";

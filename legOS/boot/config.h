@@ -49,6 +49,10 @@
 #define CONF_LNP_HOSTADDR 0x00	//!< LNP host address
 #define CONF_LNP_HOSTMASK 0xf0	//!< LNP host mask
 
+// Brick FS
+// 
+#define CONF_BFS
+
 // drivers
 //
 #define CONF_DKEY		//!< debounced key driver

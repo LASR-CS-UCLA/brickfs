@@ -155,9 +155,13 @@ void kmain(void)
 #ifdef CONF_TM
     tm_init();
 #endif
+#ifdef CONF_BFS
+    bfs_init();
+#endif
 #ifdef CONF_PROGRAM
     program_init();
 #endif
+
 
     show_on();
 

@@ -37,14 +37,13 @@ void handle_signal(int signal)
 int send_packet(unsigned char* pbuf, int len) {
   int tries = 0;
   int result = TX_SUCCESS+1;
-  while ((tries++ < 3) &&
-	 TX_SUCCESS != (result = 
-			lnp_addressing_write(pbuf, 
-					     len, 
-					     DEST_ADDR, 
-					     MY_PORT)
-			)
-	 );
+  printf("Now desperately trying to send a packet\n");
+  while ((tries++ < 3) && result) {
+    result = lnp_addressing_write(pbuf, len, DEST_ADDR, MY_PORT);
+    printf("Trying like mad\n");
+    printf("Try number %d\n", tries);
+  }
+  printf("Out of loop\n");
   return (result == TX_SUCCESS);}
 
 // send an error response packet.  Non-negative on success.
@@ -179,6 +178,7 @@ void handle_packet(const unsigned char* data,
   printf("Handling packet\n");
 
   if (length < 3) {
+    printf("Sending error: BFS_EFCKU\n");
     send_error(BFS_EFCKU, seq_num, fd, 0);
     return;
   }
@@ -189,11 +189,15 @@ void handle_packet(const unsigned char* data,
   flags = data[2];
   
   // check for the correct sequence number
+  printf("Checking sequence number\n");
   if (seq_num != cur_seq_num) {
+    printf("Sending error: BFS_ESQNC\n");
     send_error(BFS_ESQNC, seq_num, fd, cur_seq_num);
   }
+  printf("Good sequence number\n");
   ++cur_seq_num;
 
+  printf("Processing command %d\n", command);
   switch (command) {
   case BFS_COK: // OK
     // PONG!

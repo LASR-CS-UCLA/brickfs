@@ -7,7 +7,7 @@
 #define MAX_PKT_SIZE 251
 #define MAX_TX_RETRIES 4
 
-#define BFS_PORT  2
+#define BFS_PORT  0x2
 #define DEST_HOST 0x8
 #define DEST_PORT 0x7
 #define DEST_ADDR ( (DEST_HOST << 4) | DEST_PORT )
@@ -60,6 +60,9 @@ void bfs_handler(const unsigned char* data,
 		 unsigned char length, 
 		 unsigned char src) {
 
+  cputs("handl");
+  // sleep(2);
+
   // check to make sure the source is the expected endpoint
   //  if(src == DEST_ADDR) {
     memcpy(bfs_in_buffer, data, length);
@@ -75,7 +78,7 @@ void bfs_init() {
   // zero the file descriptor table
   memset(fd_table, 0, MAX_OPEN_FILES);
 
-  lnp_addressing_set_handler(BFS_PORT, bfs_handler);
+  lnp_addressing_set_handler(BFS_PORT, &bfs_handler);
   bfs_seq_num = 0;
 }
 
@@ -85,6 +88,8 @@ int bfs_send_recv_pkt(unsigned char length) {
   int loop = 1;
 
   while(loop) {
+    bfs_wake = 0;
+
     for(i=0; i < MAX_TX_RETRIES && result; ++i) {
       result = lnp_addressing_write(bfs_out_buffer, length, DEST_ADDR, 
 				    BFS_PORT);
@@ -96,10 +101,10 @@ int bfs_send_recv_pkt(unsigned char length) {
     }
 
     cputs("sleep");
-    sleep(1);
-    
-    bfs_wake = 0;
     wait_event(&bfs_sleep, 0);
+
+    cputs("wake ");
+    sleep(1);
     
     if ((bfs_in_buffer[0]>>4) == BFS_CERR) {
       if (bfs_in_buffer[3] == BFS_ESQNC) {
@@ -153,7 +158,7 @@ int open(const char* pathname, int flags) {
 
   cputs("wait");
   sleep(1);
-  //  sem_wait(&bfs_semaphore);
+  sem_wait(&bfs_semaphore);
   cputs("got");
   sleep(1);
 
@@ -161,7 +166,7 @@ int open(const char* pathname, int flags) {
     cputs("alocf");
     sleep(1);
     // set max_files errno
-    //    sem_post(&bfs_semaphore);
+    sem_post(&bfs_semaphore);
     return -1;
   }
   cputs("alocs");
@@ -175,7 +180,7 @@ int open(const char* pathname, int flags) {
     cputs("sendf");
     sleep(1);    
     // set eio errno
-    //    sem_post(&bfs_semaphore);
+    sem_post(&bfs_semaphore);
     return -1;
   }
   cputs("sends");
@@ -183,7 +188,7 @@ int open(const char* pathname, int flags) {
 
   result = bfs_in_buffer[0] >> 4;
 
-  //  sem_post(&bfs_semaphore);
+  sem_post(&bfs_semaphore);
 
   if(result) {
     switch (result) {
