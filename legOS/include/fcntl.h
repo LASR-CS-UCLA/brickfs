@@ -9,8 +9,9 @@
 #define O_TRUNC  8
 #define O_APPEND 16
 
-typedef size_t int;
-typedef ssize_t size_t;
+#include <mem.h>
+
+typedef int ssize_t;
 
 int open(const char* pathname, int flags);
 int close(int fd);

@@ -5,11 +5,12 @@
 
 #define MAX_OPEN_FILES 256
 #define MAX_PKT_SIZE 251
+#define MAX_TX_RETRIES 4
 
-#defile BFS_PORT  8
-#defile DEST_HOST 0
-#defile DEST_PORT 8
-#defile DEST_ADDR ( (DEST_HOST << 4) | DEST_PORT )
+#define BFS_PORT  8
+#define DEST_HOST 0
+#define DEST_PORT 8
+#define DEST_ADDR ( (DEST_HOST << 4) | DEST_PORT )
 
 #define BFS_COK     0
 #define BFS_CERR    1
@@ -38,7 +39,8 @@
 #include <lnp.h>
 #include <semaphore.h>
 #include <string.h>
-
+#include <tm.h>
+#include <unistd.h>
 
 sem_t bfs_semaphore;
 
@@ -50,7 +52,6 @@ unsigned char fd_table[MAX_OPEN_FILES];
 unsigned char bfs_in_buffer[MAX_PKT_SIZE];
 unsigned char bfs_out_buffer[MAX_PKT_SIZE];
 
-
 wakeup_t bfs_wake(wakeup_t timeout) {
   return !bfs_sleep;
 }
@@ -61,7 +62,7 @@ void bfs_handler(const unsigned char* data,
 
   // check to make sure the source is the expected endpoint
   if(src == DEST_ADDR) {
-    memcpy(data, bfs_in_buffer, length);
+    memcpy(bfs_in_buffer, data, length);
     bfs_sleep = 0;
   }
 
@@ -115,7 +116,7 @@ unsigned char bfs_format_pkt(unsigned char command,
 			     unsigned char fd,
 			     unsigned char flags,
 			     unsigned char length,
-			     unsigned char* payload) {
+			     const unsigned char* payload) {
 
   bfs_out_buffer[0] = ( command << 4 ) | bfs_seq_num++;
   bfs_out_buffer[1] = fd;
@@ -144,13 +145,12 @@ int bfs_allocate_fd(unsigned char* fd) {
 int open(const char* pathname, int flags) {
 
   unsigned char fd;
-  unsigned char flags;
-  unsigned char result;
+  unsigned char result = 0;
   unsigned char length;
 
   sem_wait(&bfs_semaphore);
  
-  if(bfs_allocate_fd(fd)) {
+  if(bfs_allocate_fd(&fd)) {
     // set max_files errno
     sem_post(&bfs_semaphore);
     return -1;
@@ -164,7 +164,7 @@ int open(const char* pathname, int flags) {
     return -1;
   }
   
-  result = bfs_in_pkt[0] >> 4;
+  result = bfs_in_buffer[0] >> 4;
 
   sem_post(&bfs_semaphore);
 
