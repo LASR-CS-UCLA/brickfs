@@ -61,7 +61,6 @@ void bfs_handler(const unsigned char* data,
 		 unsigned char src) {
 
   cputs("handl");
-  // sleep(2);
 
   // check to make sure the source is the expected endpoint
   //  if(src == DEST_ADDR) {
@@ -89,6 +88,7 @@ int bfs_send_recv_pkt(unsigned char length) {
 
   while(loop) {
     bfs_wake = 0;
+    result = 1;
 
     for(i=0; i < MAX_TX_RETRIES && result; ++i) {
       result = lnp_addressing_write(bfs_out_buffer, length, DEST_ADDR, 
@@ -100,21 +100,22 @@ int bfs_send_recv_pkt(unsigned char length) {
       return result;
     }
 
-    cputs("sleep");
+    cputs("wait ");
     wait_event(&bfs_sleep, 0);
 
     cputs("wake ");
     sleep(1);
     
-    if (((bfs_in_buffer[0]&0xf0)>>4) == BFS_CERR) {
+    if (((bfs_in_buffer[0] & 0xf0)>>4) == BFS_CERR) {
       cputs("error");
       sleep(1);
       if (bfs_in_buffer[3] == BFS_ESQNC) {
+	cputs("esqnc");
+	sleep(1);
 	  bfs_out_buffer[0] = (bfs_out_buffer[0] & 0xf0) | 
 	                        bfs_in_buffer[2];
 	  bfs_seq_num = bfs_in_buffer[2] + 1;
-      }
-      else {
+      } else {
 	loop = 0;
       }
     } else {
@@ -161,21 +162,17 @@ int open(const char* pathname, int flags) {
   unsigned char result = 0;
   unsigned char length;
 
-  cputs("wait");
-  sleep(1);
+  cputs("swait");
   sem_wait(&bfs_semaphore);
-  cputs("got");
-  sleep(1);
+  cputs("sgot");
 
   if(bfs_allocate_fd(&fd)) {
     cputs("alocf");
-    sleep(1);
     // set max_files errno
     sem_post(&bfs_semaphore);
     return -1;
   }
   cputs("alocs");
-  sleep(1);
 
   length = bfs_format_pkt(BFS_COPEN, fd, flags, strlen(pathname), pathname);
 
