@@ -7,6 +7,7 @@
 #include <unistd.h>
 #include <sys/time.h>
 #include <sys/types.h>
+#include <sys/stat.h>
 #include <string.h>
 #include <fcntl.h>
 #include <errno.h>
@@ -148,7 +149,7 @@ unsigned char open_file(int fd) {
 
   printf("Really opening: %s\n", fullpath);
 
-  files[fd].fd = open(fullpath, open_flags);
+  files[fd].fd = open(fullpath, open_flags, S_IREAD | S_IWRITE);
 
   if (-1 == files[fd].fd) {
     switch (errno) {
@@ -171,6 +172,8 @@ unsigned char open_file(int fd) {
       return BFS_EIO;
     } 
   }
+  files[fd].open = 1;
+
   printf("Returning OK\n");
   return BFS_EOK;
   
@@ -306,13 +309,14 @@ void handle_packet(const unsigned char* data,
     }
 
     // stuff the data into a character array
-    for(i = 0; i < tmp; i++) {
-      cbuffer[i] = (unsigned char) buffer[i];
-    }
+    //    for(i = 0; i < tmp; i++) {
+    //  cbuffer[i] = (unsigned char) buffer[i];
+    //}
 
-    send_ok(cbuffer, tmp2, seq_num, fd);
+    send_ok((unsigned char*) buffer, tmp2, seq_num, fd);
 
   case BFS_CWRTE: // Write
+    printf("Beginning write\n");
     // 4 is the minimum length for a write packet
     if (length < 4) {
       send_error(BFS_EFCKU, seq_num, fd, 0);
@@ -323,6 +327,7 @@ void handle_packet(const unsigned char* data,
     tmp = min(data[3], MAX_LEN-4);
 
     if (!files[fd].open) {
+      printf("Sending EBADF\n");
       send_error(BFS_EBADF, seq_num, fd, 0);
       return;
     }
@@ -471,6 +476,8 @@ void handle_packet(const unsigned char* data,
 
 int main(int argc, char *argv[])
 {
+  umask(077);
+
   // initialize the open files section
   bzero(files, sizeof(bfs_file)*255);
 
