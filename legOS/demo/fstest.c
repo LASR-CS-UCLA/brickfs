@@ -63,9 +63,11 @@ void readTest(int fd) {
 
 int main(int argc, char **argv) {
   int fd = openTest();
+  lseek(fd, 1, BFS_SEEK_SET);
   writeTest(fd);
 
-  fd = openTest();
+  //  fd = openTest();
+  lseek(fd, 1, BFS_SEEK_CUR | BFS_SEEK_BCK);
   readTest(fd);
 
   sleep(3);

@@ -193,6 +193,11 @@ void handle_packet(const unsigned char* data,
   unsigned char result;
   int tmp2;
   int tmp;
+  off_t offset;
+  char* endian_buffer;
+  unsigned char bfs_sizeof_off_t;
+  unsigned char bytes_remaining;
+  char* big_endian_buffer;
   int i;
 
   printf("Handling packet\n");
@@ -261,6 +266,7 @@ void handle_packet(const unsigned char* data,
     // open the file
     result = open_file(fd);
     if (BFS_EOK == result) {
+      files[fd].file_offset = 0;
       send_ok(0, 0, seq_num, fd);
     } else {
       printf("I really haven't got a clue\n");
@@ -322,6 +328,8 @@ void handle_packet(const unsigned char* data,
     //  cbuffer[i] = (unsigned char) buffer[i];
     //}
 
+    files[fd].file_offset += tmp2;
+
     printf("sending crap to the brick\n");
     send_ok((unsigned char*) buffer, tmp2, seq_num, fd);
     return;
@@ -366,11 +374,15 @@ void handle_packet(const unsigned char* data,
       }
     }
 
+    files[fd].file_offset += tmp2;
+
     cbuffer[0] = (unsigned char) tmp2;
     send_ok(cbuffer, 1, seq_num, fd);
     return;
 
   case BFS_CSEEK: // Seek
+    printf("Attempting seek.\n");
+
     // 4 is the minimum length for a seek packet
     if (length < 4) {
       send_error(BFS_EFCKU, seq_num, fd, 0);
@@ -384,7 +396,18 @@ void handle_packet(const unsigned char* data,
     }
 
     // get offset value
-    tmp = data[3];
+    offset = 0;
+    endian_buffer = (char*) &offset;
+    i = 0;
+    bfs_sizeof_off_t = data[3];
+    bytes_remaining = data[3];
+
+    while(bytes_remaining > 0) {
+      endian_buffer[i++] = data[ 3 + bytes_remaining ];
+      --bytes_remaining;
+    }
+
+    printf("Computed offset of: %d\n", offset);
 
     // enforce mutual exclusivity of the whence flags
     if (((flags & BFS_SEEK_SET) && (flags & BFS_SEEK_CUR)) ||
@@ -394,27 +417,37 @@ void handle_packet(const unsigned char* data,
       return;
     }
 
-    if (flags & BFS_SEEK_BCK) tmp = -tmp;
+    if (flags & BFS_SEEK_BCK) offset = -offset;
 
     if (flags & BFS_SEEK_SET) {
       files[fd].whence = SEEK_SET;
-      files[fd].file_offset = tmp;
+      files[fd].file_offset = offset;
     }
     if (flags & BFS_SEEK_CUR) {
-      files[fd].file_offset += tmp;
+      files[fd].whence = SEEK_SET;
+      files[fd].file_offset += offset;
     }
     if (flags & BFS_SEEK_END) {
       files[fd].whence = SEEK_END;
-      files[fd].file_offset = tmp;
+      files[fd].file_offset = offset;
     }
 
-    if ((off_t)-1 == lseek(files[fd].fd,
-			   files[fd].file_offset,
-			   files[fd].whence)) {
+    if ((off_t)-1 == (offset = lseek(files[fd].fd,
+				     files[fd].file_offset,
+				     files[fd].whence))) {
       send_error(BFS_EINVAL, seq_num, fd, 0);
     }
     
-    send_ok(0, 0, seq_num, fd);
+    endian_buffer = (char*) &offset;
+    bytes_remaining = data[3];
+    i = 0;
+
+    while(bytes_remaining > 0) {
+      buffer[bytes_remaining] = endian_buffer[i++];
+      --bytes_remaining;
+    }
+
+    send_ok(buffer, bfs_sizeof_off_t, seq_num, fd);
     return;
 
   case BFS_CULNK: // Unlink
