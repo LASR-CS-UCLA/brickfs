@@ -36,6 +36,12 @@
 #define BFS_EFCKU   10
 #define BFS_ENOSYS  11
 
+// bitmasks for seek modes
+#define BFS_SEEK_SET (1 << 7)
+#define BFS_SEEK_CUR (1 << 6)
+#define BFS_SEEK_END (1 << 5)
+#define BFS_SEEK_BCK (1 << 4)
+
 #include <fcntl.h>
 #include <lnp.h>
 #include <semaphore.h>
@@ -92,9 +98,11 @@ int bfs_send_recv_pkt(unsigned char length) {
     result = 1;
 
     for(i=0; i < MAX_TX_RETRIES && result; ++i) {
+      if(i>0) {
+	sleep(1);
+      }
       result = lnp_addressing_write(bfs_out_buffer, length, DEST_ADDR, 
 				    BFS_PORT);
-      sleep(1);
     }
     
     if(result) {
@@ -110,10 +118,9 @@ int bfs_send_recv_pkt(unsigned char length) {
       cputs("error");
       if (bfs_in_buffer[3] == BFS_ESQNC) {
 	cputs("esqnc");
-	sleep(1);
 	  bfs_out_buffer[0] = (bfs_out_buffer[0] & 0xf0) | 
 	                        bfs_in_buffer[2];
-	  bfs_seq_num = bfs_in_buffer[2] + 1;
+	  bfs_seq_num = (bfs_in_buffer[2] + 1)%8;
       } else {
 	loop = 0;
       }
@@ -131,10 +138,11 @@ unsigned char bfs_format_pkt(unsigned char command,
 			     unsigned char length,
 			     const unsigned char* payload) {
 
-  bfs_out_buffer[0] = ( command << 4 ) | bfs_seq_num++;
+  bfs_out_buffer[0] = ( command << 4 ) | bfs_seq_num;
   bfs_out_buffer[1] = fd;
   bfs_out_buffer[2] = flags;
   bfs_out_buffer[3] = length;
+  bfs_seq_num = (bfs_seq_num + 1)%8;
 
   if(length && payload) {
     memcpy(bfs_out_buffer+4, payload, length);
@@ -180,13 +188,11 @@ int open(const char* pathname, int flags) {
   cputs("send ");  
   if(bfs_send_recv_pkt(length)) {
     cputs("sendf");
-    sleep(1);
     // set eio errno
     sem_post(&bfs_semaphore);
     return -1;
   }
   cputs("sends");
-  sleep(1);
 
   result = bfs_in_buffer[0] >> 4;
 
@@ -250,13 +256,11 @@ ssize_t write(int fd, const void* buf, size_t count) {
 					 count,
 					 buf+bytes_sent))) {
       cputs("sendf");
-      sleep(1);
       // set eio errno
       sem_post(&bfs_semaphore);
       return -1;
     }
     cputs("sends");
-    sleep(1);
 
     result = bfs_in_buffer[0] >> 4;
 
@@ -314,13 +318,11 @@ ssize_t read(int fd, void* buf, size_t count) {
   cputs("send ");
   if (bfs_send_recv_pkt(bfs_format_pkt(BFS_CREAD, fd, 0, count, 0))) {
     cputs("sendf");
-    sleep(1);
     // set eio errno
     sem_post(&bfs_semaphore);
     return -1;
   }
   cputs("sends");
-  sleep(1);
 
   result = bfs_in_buffer[0] >> 4;
 
@@ -363,6 +365,11 @@ ssize_t read(int fd, void* buf, size_t count) {
 off_t lseek(int fd, off_t offset, int whence) {
   unsigned char result = 0;
 
+  if (offset < 0) {
+    whence |= BFS_SEEK_BCK;
+    offset = -offset;
+  }
+
   sem_wait(&bfs_semaphore);
 
   if(bfs_send_recv_pkt(bfs_format_pkt(BFS_CSEEK, 
@@ -371,13 +378,11 @@ off_t lseek(int fd, off_t offset, int whence) {
 				      sizeof(off_t), 
 				      (char*) &offset))) {
     cputs("sendf");
-    sleep(1);
     // set eio errno
     sem_post(&bfs_semaphore);
     return -1;
   }
   cputs("sends");
-  sleep(1);
   
   result = bfs_in_buffer[0] >> 4;
 
@@ -408,4 +413,50 @@ off_t lseek(int fd, off_t offset, int whence) {
   sem_post(&bfs_semaphore);
      
   return (off_t) -1;
+}
+
+int unlink(const char* pathname) {
+  unsigned char result = 0;
+  unsigned char length;
+
+  cputs("swait");
+  sem_wait(&bfs_semaphore);
+  cputs("sgot ");
+
+  length = bfs_format_pkt(BFS_CULNK, 0, 0, strlen(pathname), pathname);
+
+  cputs("send ");  
+  if(bfs_send_recv_pkt(length)) {
+    cputs("sendf");
+    // set eio errno
+    sem_post(&bfs_semaphore);
+    return -1;
+  }
+  cputs("sends");
+
+  result = bfs_in_buffer[0] >> 4;
+
+  sem_post(&bfs_semaphore);
+
+  if(result) {
+    switch (result) {
+    case BFS_EFCKU:  // Huh?
+    case BFS_EIO:
+      // set eio errno
+    case BFS_ENOMEM:
+      // set enomem errno
+    case BFS_ENOENT:
+      // set enoent errno
+    case BFS_EISDIR:
+      // set eisdir errno
+    case BFS_ENOSPC:
+      // set enospc errno
+    case BFS_ENFILE:
+      // set enfile errno
+    default:
+    }
+    return -1;
+  }
+
+  return 0;
 }

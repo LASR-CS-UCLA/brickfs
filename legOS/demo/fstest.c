@@ -14,7 +14,6 @@ int openTest() {
   else {
     cputs("ofail");
   }
-  sleep(1);
   
   return fd;
 }
@@ -24,7 +23,6 @@ void writeTest(int fd) {
   char c[6];
 
   cputs("write");
-  sleep(1);
 
   if(-1 != (wrote = write(fd, "abcdefghijklmnopqrstuvwxyabcdefghijklmnopqrstuvwxyabcdefghijklmnopqrstuvwxyabcdefghijklmnopqrstuvwxyabcdefghijklmnopqrstuvwxyabcdefghijklmnopqrstuvwxyabcdefghijklmnopqrstuvwxyabcdefghijklmnopqrstuvwxy\nabcdefghijklmnopqrstuvwxyabcdefghijklmnopqrstuvwxyabcdefghijklmnopqrstuvwxyabcdefghijklmnopqrstuvwxyabcdefghijklmnopqrstuvwxyabcdefghijklmnopqrstuvwxyabcdefghijklmnopqrstuvwxyabcdefghijklmnopqrstuvwxy\n", 402))) {
     c[0] = wrote + '0';
@@ -33,7 +31,6 @@ void writeTest(int fd) {
   } else {
     cputs("-1");
   }
-  sleep(1);
 }
 void readTest(int fd) {
   int red = 1;
@@ -43,7 +40,6 @@ void readTest(int fd) {
   c[5] = 0;
 
   cputs("read ");
-  sleep(1);
 
   while(red > 0) {
     if(-1 != (red = read(fd, c , 402))) {
@@ -58,19 +54,21 @@ void readTest(int fd) {
       cputs("rfail");
     }
   }
-  sleep(3);
 }
 
 int main(int argc, char **argv) {
   int fd = openTest();
-  lseek(fd, 1, BFS_SEEK_SET);
+  lseek(fd, 1, SEEK_SET);
   writeTest(fd);
 
   //  fd = openTest();
-  lseek(fd, 1, BFS_SEEK_CUR | BFS_SEEK_BCK);
+  // lseek(fd, 0, BFS_SEEK_SET);
+  lseek(fd, -1, SEEK_END);
+  lseek(fd, -1, SEEK_CUR);
   readTest(fd);
 
-  sleep(3);
+  unlink("shane");
+
   cls("     ");  
   return 0;
 }

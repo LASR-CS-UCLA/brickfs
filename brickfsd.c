@@ -197,7 +197,6 @@ void handle_packet(const unsigned char* data,
   char* endian_buffer;
   unsigned char bfs_sizeof_off_t;
   unsigned char bytes_remaining;
-  char* big_endian_buffer;
   int i;
 
   printf("Handling packet\n");
@@ -225,7 +224,7 @@ void handle_packet(const unsigned char* data,
     return;
   }
   printf("Good sequence number\n");
-  ++cur_seq_num;
+  cur_seq_num = (cur_seq_num+1)%8;
 
   printf("Processing command %d\n", command);
   switch (command) {
@@ -407,7 +406,7 @@ void handle_packet(const unsigned char* data,
       --bytes_remaining;
     }
 
-    printf("Computed offset of: %d\n", offset);
+    printf("Computed offset of: %d\n", (int) offset);
 
     // enforce mutual exclusivity of the whence flags
     if (((flags & BFS_SEEK_SET) && (flags & BFS_SEEK_CUR)) ||
@@ -424,7 +423,6 @@ void handle_packet(const unsigned char* data,
       files[fd].file_offset = offset;
     }
     if (flags & BFS_SEEK_CUR) {
-      files[fd].whence = SEEK_SET;
       files[fd].file_offset += offset;
     }
     if (flags & BFS_SEEK_END) {
@@ -451,7 +449,46 @@ void handle_packet(const unsigned char* data,
     return;
 
   case BFS_CULNK: // Unlink
-    send_error(BFS_ENOSYS, seq_num, fd, 0);
+    printf("Trying to unlink\n");
+
+    if (length < 5 && data[3] > 0 && (data[3] + 4) <= length) {
+      printf("Bailing on efcku\n");
+      send_error(BFS_EFCKU, seq_num, fd, 0);
+      return;
+    }
+
+    memcpy(buffer, data+4, data[3]);
+    buffer[data[3]] = 0;
+
+    strcpy(fullpath, BFS_ROOT);
+    strcat(fullpath, (char*) buffer);
+
+    printf("Trying to unlink: %s\n", buffer);
+    printf("Full path is: %s\n", fullpath);
+
+    if(unlink(fullpath)) {
+      switch(errno) {
+      case EISDIR:
+	send_error(BFS_EISDIR, seq_num, fd, 0);
+	break;
+      case ENOENT: 
+	send_error(BFS_ENOENT, seq_num, fd, 0);
+	break;
+      case ENOMEM:
+	send_error(BFS_ENOMEM, seq_num, fd, 0);
+	break;
+      default:
+	send_error(BFS_EIO, seq_num, fd, 0);
+      }
+
+      printf("The price is wrong, bitch!\n");
+      return;
+    }
+
+    printf("Unlink suscusflkdlke\n");
+    
+    send_ok(0, 0, seq_num, fd);
+
     return;
 
   case BFS_CMKDR: // Mkdir
