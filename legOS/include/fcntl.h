@@ -1,8 +1,8 @@
 #ifndef __fcntl_h__
 #define __fcntl_h__
 
-#define O_RDONLY 2
-#define O_WRONLY 1
+#define O_RDONLY 1
+#define O_WRONLY 2
 #define O_RDWR   3
 
 #define O_CREAT  4

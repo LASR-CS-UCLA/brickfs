@@ -137,7 +137,24 @@ unsigned char open_file(int fd) {
   files[fd].fd = open(fullpath, open_flags);
 
   if (-1 == files[fd].fd) {
-    return BFS_EOK;
+    switch (errno) {
+    case ENOENT:
+      return BFS_ENOENT;
+    case EISDIR:
+      return BFS_EISDIR;
+    case ENOSPC:
+      return BFS_ENOSPC;
+    case ENOMEM:
+      return BFS_ENOMEM;
+    case EMFILE:
+    case ENFILE:
+      return BFS_ENFILE;
+    case EFAULT:
+    case ETXTBSY:
+    case EROFS:
+    case EACCES:
+    default:
+      return BFS_EIO;
   } 
 
   return BFS_EOK;
@@ -177,16 +194,16 @@ void handle_packet(const unsigned char* data,
   ++cur_seq_num;
 
   switch (command) {
-  case 0: // OK
+  case BFS_COK: // OK
     // PONG!
     send_ok(0, 0, seq_num, fd);
 
-  case 1: // Error
+  case BFS_CERR: // Error
     // why is the client sending this?
     send_error(BFS_EFCKU, seq_num, fd, 0);
     return;
 
-  case 2: // Open
+  case BFS_COPEN: // Open
     // 5 is the minimum length for an open packet
     if (length < 5) {
       send_error(BFS_EFCKU, seq_num, fd, 0);
@@ -217,7 +234,7 @@ void handle_packet(const unsigned char* data,
     }
     return;
     
-  case 3: // Read
+  case BFS_CREAD: // Read
     // 4 is the minimum length for a read packet
     if (length < 4) {
       send_error(BFS_EFCKU, seq_num, fd, 0);
@@ -264,7 +281,7 @@ void handle_packet(const unsigned char* data,
 
     send_ok(cbuffer, tmp2, seq_num, fd);
 
-  case 4: // Write
+  case BFS_CWRTE: // Write
     // 4 is the minimum length for a write packet
     if (length < 4) {
       send_error(BFS_EFCKU, seq_num, fd, 0);
@@ -304,7 +321,7 @@ void handle_packet(const unsigned char* data,
     send_ok(cbuffer, 1, seq_num, fd);
     return;
 
-  case 5: // Seek
+  case BFS_CSEEK: // Seek
     // 4 is the minimum length for a seek packet
     if (length < 4) {
       send_error(BFS_EFCKU, seq_num, fd, 0);
@@ -351,22 +368,21 @@ void handle_packet(const unsigned char* data,
     send_ok(0, 0, seq_num, fd);
     return;
 
-  case 6: // Unlink
-
-    send_ok(0, 0, seq_num, fd);
+  case BFS_CULNK: // Unlink
+    send_error(BFS_ENOSYS, seq_num, fd, 0);
     return;
 
-  case 7: // Mkdir
+  case BFS_CMKDR: // Mkdir
     // 5 is the minimum length for a mkdir packet
     if (length < 5) {
       send_error(BFS_EFCKU, seq_num, fd, 0);
       return;
     }
 
-    send_ok(0, 0, seq_num, fd);
+    send_error(BFS_ENOSYS, seq_num, fd, 0);
     return;
 
-  case 8: // Rename
+  case BFS_CRENM: // Rename
     // 5 is the minimum length for a rename packet
     if (length < 5) {
       send_error(BFS_EFCKU, seq_num, fd, 0);

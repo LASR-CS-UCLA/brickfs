@@ -3,8 +3,6 @@
     \author Admarkder
 */
 
-#define MPMTNST
-
 #define MAX_OPEN_FILES 256
 #define MAX_PKT_SIZE 251
 
@@ -13,13 +11,40 @@
 #defile DEST_PORT 8
 #defile DEST_ADDR ( (DEST_HOST << 4) | DEST_PORT )
 
+#define BFS_COK     0
+#define BFS_CERR    1
+#define BFS_COPEN   2
+#define BFS_CREAD   3
+#define BFS_CWRTE   4
+#define BFS_CSEEK   5
+#define BFS_CULNK   6
+#define BFS_CMKDR   7
+#define BFS_CRENM   8
+
+#define BFS_EOK     0
+#define BFS_EIO     1
+#define BFS_EISDIR  2
+#define BFS_EBADF   3
+#define BFS_ENOSPC  4
+#define BFS_EINVAL  5
+#define BFS_ENFILE  6
+#define BFS_ENOENT  7
+#define BFS_ENOMEM  8
+#define BFS_ESQNC   9
+#define BFS_EFCKU   10
+#define BFS_ENOSYS  11
+
 #include <fcntl.h>
 #include <lnp.h>
 #include <semaphore.h>
+#include <string.h>
+
 
 sem_t bfs_semaphore;
 
 int bfs_sleep = 0;
+
+unsigned char bfs_seq_num;
 
 unsigned char fd_table[MAX_OPEN_FILES];
 unsigned char bfs_in_buffer[MAX_PKT_SIZE];
@@ -50,23 +75,40 @@ void bfs_init() {
   memset(fd_table, 0, MAX_OPEN_FILES);
 
   lnp_addressing_set_handler(BFS_PORT, bfs_handler);
+  bfs_seq_num = 0;
 }
 
 int bfs_send_recv_pkt(unsigned char length) {
   int i;
   int result = 1;
+  int loop = 1;
 
-  for(i=0; i < MAX_TX_RETRIES && result; ++i) {
-    result = lnp_addressing_write(bfs_out_buffer, length, DEST_ADDR, BFS_PORT);
-    sleep(1);
-  }
-  
-  if(result) {
-    return result;
-  }
+  while(loop) {
+    for(i=0; i < MAX_TX_RETRIES && result; ++i) {
+      result = lnp_addressing_write(bfs_out_buffer, length, DEST_ADDR, 
+				    BFS_PORT);
+      sleep(1);
+    }
     
-  bfs_sleep = 1;
-  wait_event(&bfs_wake, 0);
+    if(result) {
+      return result;
+    }
+    
+    bfs_sleep = 1;
+    wait_event(&bfs_wake, 0);
+    
+    if ((bfs_in_buffer[0]>>4) == BFS_CERR) {
+      if (bfs_in_buffer[3] == BFS_ESQNC) {
+	  bfs_out_buffer[0] = ((bfs_out_buffer[0] >> 4) << 4) | 
+	                        bfs_in_buffer[2];
+	  bfs_seq_num = bfs_in_buffer[2] + 1;
+      }
+    } else {
+      loop = 0;
+    }
+  }
+
+  return 0;
 }
 
 unsigned char bfs_format_pkt(unsigned char command, 
@@ -75,7 +117,7 @@ unsigned char bfs_format_pkt(unsigned char command,
 			     unsigned char length,
 			     unsigned char* payload) {
 
-  bfs_out_buffer[0] = ( command << 4 ) | seq_num;
+  bfs_out_buffer[0] = ( command << 4 ) | bfs_seq_num++;
   bfs_out_buffer[1] = fd;
   bfs_out_buffer[2] = flags;
   bfs_out_buffer[3] = length;
@@ -87,16 +129,64 @@ unsigned char bfs_format_pkt(unsigned char command,
   return (length + (length ? 4 : 3));
 }
 
+int bfs_allocate_fd(unsigned char* fd) {
+  int i;
+
+  for(i = 0; i < MAX_OPEN_FILES; i++)
+    if (fd_table[i] == 0) {
+      *fd = i;
+      return 0;
+    }
+
+  return 1;
+}
 
 int open(const char* pathname, int flags) {
-  sem_wait(&bfs_semaphore);
-  
-  unsigned char command;
-  unsigned char fd = 0;
+
+  unsigned char fd;
   unsigned char flags;
   unsigned char result;
+  unsigned char length;
 
-  
-    
-  sem_post(&bfs_semaphore);
+  sem_wait(&bfs_semaphore);
+ 
+  if(bfs_allocate_fd(fd)) {
+    // set max_files errno
+    sem_post(&bfs_semaphore);
+    return -1;
   }
+ 
+  length = bfs_format_pkt(BFS_COPEN, fd, flags, strlen(pathname), pathname);
+  
+  if(bfs_send_recv_pkt(length)) {
+    // set eio errno
+    sem_post(&bfs_semaphore);
+    return -1;
+  }
+  
+  result = bfs_in_pkt[0] >> 4;
+
+  sem_post(&bfs_semaphore);
+
+  if(result) {
+    switch (result) {
+    case BFS_EFCKU:  // Huh?
+    case BFS_EIO:
+      // set eio errno
+    case BFS_ENOMEM:
+      // set enomem errno
+    case BFS_ENOENT:
+      // set enoent errno
+    case BFS_EISDIR:
+      // set eisdir errno
+    case BFS_ENOSPC:
+      // set enospc errno
+    case BFS_ENFILE:
+      // set enfile errno
+    default:
+    }
+    return -1;
+  }
+
+  return fd;
+}

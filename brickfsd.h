@@ -23,6 +23,17 @@ const char BFS_ROOT[] = "BFS_ROOT/";
 #define BFS_SEEK_END (1 << 5)
 #define BFS_SEEK_BCK (1 << 4)
 
+// brickfs command codes
+#define BFS_COK     0
+#define BFS_CERR    1
+#define BFS_COPEN   2
+#define BFS_CREAD   3
+#define BFS_CWRTE   4
+#define BFS_CSEEK   5
+#define BFS_CULNK   6
+#define BFS_CMKDR   7
+#define BFS_CRENM   8
+
 // brickfs error codes
 #define BFS_EOK     0
 #define BFS_EIO     1
