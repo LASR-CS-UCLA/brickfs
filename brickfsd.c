@@ -1,0 +1,447 @@
+// brickfsd.cpp is the main source file for brickfd, the server
+// component for brickfs
+
+#include <signal.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <unistd.h>
+#include <sys/time.h>
+#include <sys/types.h>
+#include <string.h>
+#include <fcntl.h>
+#include <errno.h>
+
+#include "brickfsd.h"
+
+#include "liblnp.h"
+
+bfs_file files[255];
+unsigned char cur_seq_num = 0;
+
+char fullpath[1024];
+char fullpath2[1024];
+
+unsigned int buffer[1024];
+unsigned char cbuffer[1024];
+
+// handle SIGINT appropriately
+void hangle_signal(int signal)
+{
+  // clean up as appropriate
+
+  exit(0);
+}
+
+// send a preformatted packet to the RCX, retrying if necessary.
+// non-negative if successful
+int send_packet(unsigned char* pbuf, int len) {
+  int tries = 0;
+  int result = TX_SUCCESS+1;
+  while ((tries++ < 3) &&
+	 TX_SUCCESS != (result = 
+			lnp_addressing_write(pbuf, 
+					     len, 
+					     DEST_ADDR, 
+					     MY_PORT)
+			)
+	 );
+  return (result == TX_SUCCESS);
+}
+
+// send an error response packet.  Non-negative on success.
+int send_error(unsigned char errnum, 
+	       unsigned char seq_num, 
+	       unsigned char fd, 
+	       unsigned char flags)
+{
+  unsigned char pbuf[4];
+  pbuf[0] = (1 << 4) | seq_num;
+  pbuf[1] = fd;
+  pbuf[2] = flags;
+  pbuf[3] = errnum;
+
+  return send_packet(pbuf, 4);
+}
+
+// send an ok response packet.  Non-negative on success.
+int send_ok(unsigned char* data, 
+	    int len, 
+	    unsigned char seq_num, 
+	    unsigned char fd)
+{
+  unsigned char pbuf[MAX_LEN];
+  
+  if ((len+4) > MAX_LEN) {
+    return 0;
+  }
+
+  pbuf[0] = seq_num;
+  pbuf[1] = fd;
+  pbuf[2] = 0;
+  pbuf[3] = (char)len;
+
+  if (len > 0) {
+    memcpy(data, pbuf+4, len);
+  }
+
+  return send_packet(pbuf, len+4);
+}
+
+// close the specified file descriptor, if currently open
+int close_file(int fd) {
+  if (files[fd].open) {
+    close(files[fd].fd);
+  }
+  free(files[fd].path);
+  files[fd].path = 0;
+  files[fd].flags = 0;
+  files[fd].open = 0;
+  files[fd].file_offset = 0;
+  files[fd].whence = SEEK_SET;
+
+  return 0;
+}
+
+// open the specified file descriptor, if not currently open
+// return a BFSP errno on failure, zero on success.
+unsigned char open_file(int fd) {
+  int open_flags = 0;
+  int flags = files[fd].flags;
+
+  // assemble the correct open flags
+  if (flags & BFS_O_READ) {
+    if (flags & BFS_O_WRITE) {
+      // read/write
+      open_flags = O_RDWR;
+    } else {
+      // read no write
+      open_flags = O_RDONLY;
+    }
+  } else {
+    if (flags & BFS_O_WRITE) {
+      // write no read
+      open_flags = O_WRONLY;
+    } else {
+      // neither read nor write?
+      return BFS_EFCKU;
+    }
+  }
+  open_flags |= (flags & BFS_O_CREAT) ? O_CREAT : 0;
+  open_flags |= (flags & BFS_O_TRUNC) ? O_TRUNC : 0;
+  open_flags |= (flags & BFS_O_APPEND) ? O_APPEND : 0;
+  
+  // open the file
+  strcpy(fullpath, BFS_ROOT);
+  strcat(fullpath, files[fd].path);
+
+  files[fd].fd = open(fullpath, open_flags);
+
+  if (-1 == files[fd].fd) {
+    return BFS_EOK;
+  } 
+
+  return BFS_EOK;
+
+}
+
+// handle a BFS packet, service the request, and send a response
+void handle_packet(const unsigned char* data,
+		   unsigned char length,
+		   unsigned char src)
+{
+  int pathlength;
+
+  unsigned char command;
+  unsigned char seq_num = 0;
+  unsigned char fd = 0;
+  unsigned char flags;
+  unsigned char result;
+  int tmp2;
+  int tmp;
+  int i;
+
+  if (length < 3) {
+    send_error(BFS_EFCKU, seq_num, fd, 0);
+    return;
+  }
+
+  command = data[0] >> 4;
+  seq_num = (data[0] << 4) >> 4;
+  fd = data[1];
+  flags = data[2];
+  
+  // check for the correct sequence number
+  if (seq_num != cur_seq_num) {
+    send_error(BFS_ESQNC, seq_num, fd, cur_seq_num);
+  }
+  ++cur_seq_num;
+
+  switch (command) {
+  case 0: // OK
+    // PONG!
+    send_ok(0, 0, seq_num, fd);
+
+  case 1: // Error
+    // why is the client sending this?
+    send_error(BFS_EFCKU, seq_num, fd, 0);
+    return;
+
+  case 2: // Open
+    // 5 is the minimum length for an open packet
+    if (length < 5) {
+      send_error(BFS_EFCKU, seq_num, fd, 0);
+      return;
+    }
+
+    // close any previously open file on this file descriptor
+    close_file(fd);
+
+    // extract the pathname
+    pathlength = min(data[3], length-4);
+    files[fd].path = (char*)malloc(sizeof(char)*(pathlength+1));
+    if (!files[fd].path) {
+      send_error(BFS_ENOMEM, seq_num, fd, 0);
+    }
+    memcpy (files[fd].path, data+4, pathlength);
+    files[fd].path[pathlength] = '\0';
+    files[fd].flags = flags;
+
+    // TODO: strip off extra .. to avoid going below BFS_ROOT
+
+    // open the file
+    result = open_file(fd);
+    if (BFS_EOK == result) {
+      send_ok(0, 0, seq_num, fd);
+    } else {
+      send_error(result, seq_num, fd, 0);
+    }
+    return;
+    
+  case 3: // Read
+    // 4 is the minimum length for a read packet
+    if (length < 4) {
+      send_error(BFS_EFCKU, seq_num, fd, 0);
+      return;
+    }
+    
+    // get the number of bytes to read
+    tmp = data[3];
+    if (tmp > MAX_LEN-4) {
+      send_error(BFS_EFCKU, seq_num, fd, 0);
+      return;
+    }
+
+    if (!files[fd].open) {
+      send_error(BFS_EBADF, seq_num, fd, 0);
+      return;
+    }
+
+    // service the request
+    tmp2 = read(files[fd].fd, buffer, tmp);
+
+    if (tmp2 < 0) {
+      switch (errno) {
+      case EISDIR:
+	send_error(BFS_EISDIR, seq_num, fd, 0);
+	return;
+      case EBADF:
+	send_error(BFS_EBADF, seq_num, fd, 0);
+	return;
+      case EINVAL:
+	send_error(BFS_EINVAL, seq_num, fd, 0);
+	return;
+      case EIO:
+      default:
+	send_error(BFS_EIO, seq_num, fd, 0);
+	return;
+      }
+    }
+
+    // stuff the data into a character array
+    for(i = 0; i < tmp; i++) {
+      cbuffer[i] = (unsigned char) buffer[i];
+    }
+
+    send_ok(cbuffer, tmp2, seq_num, fd);
+
+  case 4: // Write
+    // 4 is the minimum length for a write packet
+    if (length < 4) {
+      send_error(BFS_EFCKU, seq_num, fd, 0);
+      return;
+    }
+
+    // get the length of the data
+    tmp = min(data[3], MAX_LEN-4);
+
+    if (!files[fd].open) {
+      send_error(BFS_EBADF, seq_num, fd, 0);
+      return;
+    }
+
+    // service the request
+    tmp2 = write(files[fd].fd, data+4, tmp);
+
+    if (tmp2 < 0) {
+      switch (errno) {
+      case ENOSPC:
+	send_error(BFS_ENOSPC, seq_num, fd, 0);
+	return;
+      case EBADF:
+	send_error(BFS_EBADF, seq_num, fd, 0);
+	return;
+      case EINVAL:
+	send_error(BFS_EINVAL, seq_num, fd, 0);
+	return;
+      case EIO:
+      default:
+	send_error(BFS_EIO, seq_num, fd, 0);
+	return;
+      }
+    }
+
+    cbuffer[0] = (unsigned char) tmp2;
+    send_ok(cbuffer, 1, seq_num, fd);
+    return;
+
+  case 5: // Seek
+    // 4 is the minimum length for a seek packet
+    if (length < 4) {
+      send_error(BFS_EFCKU, seq_num, fd, 0);
+      return;
+    }
+    
+    // see if the file is open
+    if (!files[fd].open) {
+      send_error(BFS_EBADF, seq_num, fd, 0);
+      return;
+    }
+
+    // get offset value
+    tmp = data[3];
+
+    // enforce mutual exclusivity of the whence flags
+    if (((flags & BFS_SEEK_SET) && (flags & BFS_SEEK_CUR)) ||
+	((flags & BFS_SEEK_SET) && (flags & BFS_SEEK_END)) ||
+	((flags & BFS_SEEK_CUR) && (flags & BFS_SEEK_END))) {
+      send_error(BFS_EINVAL, seq_num, fd, 0);
+      return;
+    }
+
+    if (flags & BFS_SEEK_BCK) tmp = -tmp;
+
+    if (flags & BFS_SEEK_SET) {
+      files[fd].whence = SEEK_SET;
+      files[fd].file_offset = tmp;
+    }
+    if (flags & BFS_SEEK_CUR) {
+      files[fd].file_offset += tmp;
+    }
+    if (flags & BFS_SEEK_END) {
+      files[fd].whence = SEEK_END;
+      files[fd].file_offset = tmp;
+    }
+
+    if ((off_t)-1 == lseek(files[fd].fd,
+			   files[fd].file_offset,
+			   files[fd].whence)) {
+      send_error(BFS_EINVAL, seq_num, fd, 0);
+    }
+    
+    send_ok(0, 0, seq_num, fd);
+    return;
+
+  case 6: // Unlink
+
+    send_ok(0, 0, seq_num, fd);
+    return;
+
+  case 7: // Mkdir
+    // 5 is the minimum length for a mkdir packet
+    if (length < 5) {
+      send_error(BFS_EFCKU, seq_num, fd, 0);
+      return;
+    }
+
+    send_ok(0, 0, seq_num, fd);
+    return;
+
+  case 8: // Rename
+    // 5 is the minimum length for a rename packet
+    if (length < 5) {
+      send_error(BFS_EFCKU, seq_num, fd, 0);
+      return;
+    }
+    
+    // open the file
+    strcpy(fullpath, BFS_ROOT);
+    strcat(fullpath, files[fd].path);
+
+    pathlength = min(data[3], length-4);
+    free(files[fd].path);
+    files[fd].path = (char*)malloc(sizeof(char)*(pathlength+1));
+    if (!files[fd].path) {
+      send_error(BFS_ENOMEM, seq_num, fd, 0);
+    }
+    memcpy (files[fd].path, data+4, pathlength);
+    files[fd].path[pathlength] = '\0';
+
+    strcpy(fullpath2, BFS_ROOT);
+    strcat(fullpath2, files[fd].path);
+
+    tmp2 = rename(fullpath, fullpath2);
+    
+    if (tmp2 < 0) {
+      switch (errno) {
+      case EINVAL:
+	send_error(BFS_EINVAL, seq_num, fd, 0);
+	return;
+      case ENOMEM:
+	send_error(BFS_ENOMEM, seq_num, fd, 0);
+	return;
+      case ENOSPC:
+	send_error(BFS_ENOSPC, seq_num, fd, 0);
+	return;
+      case EISDIR:
+	send_error(BFS_EISDIR, seq_num, fd, 0);
+	return;
+      case EIO:
+      default:
+	send_error(BFS_EIO, seq_num, fd, 0);
+	return;
+
+      }
+    }
+
+    send_ok(0, 0, seq_num, fd);
+    return;
+
+  default: // unknown
+    send_error(BFS_ENOSYS, seq_num, fd, 0);
+
+  }
+}
+
+int main(int argc, char *argv[])
+{
+  // initialize the open files section
+  bzero(files, sizeof(bfs_file)*255);
+
+  // initialize LNP
+  if ( lnp_init(0,0,0,0,0) ) {
+    perror("FATAL: Failed to initialize LNP");
+    exit(1);
+  }
+  printf("LNP Initialized\n");
+
+  // set event handlers
+  lnp_addressing_set_handler (MY_PORT, handle_packet);
+  signal(SIGINT, hangle_signal);
+  
+  // wait for events
+  while (1) {
+    sleep(0xffffffff);
+  }
+  return 0;
+}
+
