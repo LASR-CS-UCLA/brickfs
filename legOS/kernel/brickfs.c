@@ -62,22 +62,27 @@ unsigned char bfs_out_buffer[MAX_PKT_SIZE];
 const char* CLEAR = "     ";
 const char* WAIT = "wait ";
 
+// wake up call back for wait_event
+// returns true when the calling process should wake up
 wakeup_t bfs_sleep(wakeup_t timeout) {
   return bfs_wake;
 }
 
+// network interrupt handler for bfs packets
 void bfs_handler(const unsigned char* data, 
 		 unsigned char length, 
 		 unsigned char src) {
 
   // check to make sure the source is the expected endpoint
   //  if(src == DEST_ADDR) {
-    memcpy(bfs_in_buffer, data, length);
-    bfs_wake = 1;
-    //  }
+  memcpy(bfs_in_buffer, data, length);
+  bfs_wake = 1;
+  //  }
 
 }
 
+// initialization function
+// to be called by the operating system at boot time
 void bfs_init() {
 
   sem_init(&bfs_semaphore, 0, 1);
@@ -85,19 +90,24 @@ void bfs_init() {
   // zero the file descriptor table
   memset(fd_table, 0, MAX_OPEN_FILES);
 
+  // register the bfs interrupt handler
   lnp_addressing_set_handler(BFS_PORT, &bfs_handler);
   bfs_seq_num = 0;
 }
 
+// send a packet and wait for the response from the tower
+// bfs_send_recv_pkt also handler sequence number auto-negotiate
 int bfs_send_recv_pkt(unsigned char length) {
   int i;
   int result = 1;
   int loop = 1;
 
+  // while successful transaction has not completed
   while(loop) {
     bfs_wake = 0;
     result = 1;
 
+    // repeatedly try sending the packet until success or MAX_TX_RETRIES
     for(i=0; i < MAX_TX_RETRIES && result; ++i) {
       if(i>0) {
 	sleep(1);
@@ -106,15 +116,17 @@ int bfs_send_recv_pkt(unsigned char length) {
 				    BFS_PORT);
     }
     
+    // in the event of lnp error, return error value
     if(result) {
       return result;
     }
 
+    // wait for the respose from the tower
     cputs(WAIT);
     wait_event(&bfs_sleep, 0);
-
     cputs(CLEAR);
     
+    // check sequence number and auto-negotiate if necessary
     if (((bfs_in_buffer[0] & 0xf0)>>4) == BFS_CERR) {
       if (bfs_in_buffer[3] == BFS_ESQNC) {
 	  bfs_out_buffer[0] = (bfs_out_buffer[0] & 0xf0) | 
@@ -128,9 +140,13 @@ int bfs_send_recv_pkt(unsigned char length) {
     }
   }
 
+  // transaction successful
   return 0;
 }
 
+// bfs_format_pkt takes command, file descriptor, flags, payload length,
+// and a pointer to a payload. it copies all of these into the appropriate
+// places in the bfs_out_buffer
 unsigned char bfs_format_pkt(unsigned char command, 
 			     unsigned char fd,
 			     unsigned char flags,
@@ -152,6 +168,7 @@ unsigned char bfs_format_pkt(unsigned char command,
   return 4;
 }
 
+// allocate a file descriptor, provided there is one available
 int bfs_allocate_fd(unsigned char* fd) {
   int i;
 
@@ -164,6 +181,7 @@ int bfs_allocate_fd(unsigned char* fd) {
   return 1;
 }
 
+// POSIX-compliant open()
 int open(const char* pathname, int flags) {
 
   unsigned char fd;
@@ -220,6 +238,7 @@ int open(const char* pathname, int flags) {
   return fd;
 }
 
+// POSIX-compliant write()
 ssize_t write(int fd, const void* buf, size_t count) {
   unsigned char result = 0;
   ssize_t bytes_sent = 0;
@@ -235,7 +254,10 @@ ssize_t write(int fd, const void* buf, size_t count) {
     return -1;
   }
   
+  // split up the write over multiple packets if necessary
   while(bytes_remaining > 0) {
+    // if we're using multiple packets, yield between packets
+    // to give others a chance to use bfs
     if(bytes_sent > 0) {
       sem_post(&bfs_semaphore);
       yield();
@@ -294,27 +316,28 @@ ssize_t write(int fd, const void* buf, size_t count) {
   return bytes_sent;
 }
 
+// POSIX-compliant read()
 ssize_t read(int fd, void* buf, size_t count) {
   unsigned char result = 0;
   
   ssize_t bytes_rcvd = 0;
   size_t bytes_remaining = count;
 
-  // Force reads to request at most MAX_PAYLOAD_SIZE bytes
-  //  count = (count > MAX_PAYLOAD_SIZE) ? MAX_PAYLOAD_SIZE : count;
-
   cputs(WAIT);
   sem_wait(&bfs_semaphore);
   cputs(CLEAR);
 
+  // make sure the file descriptor is good
   if ( (fd >= 256 || fd < 0) || !(fd_table[fd] & O_RDONLY) ) {
     sem_post(&bfs_semaphore);
     // Set Errno to be ebadf
     return -1;
   }
 
+  // split up reads across multiple packets, if necessary
   while(bytes_remaining > 0) {
     if(bytes_rcvd > 0) {
+      // if we're using multiple packets, yield between packets
       sem_post(&bfs_semaphore);
       yield();
       sem_wait(&bfs_semaphore);
@@ -339,6 +362,7 @@ ssize_t read(int fd, void* buf, size_t count) {
       break;
     }
 
+    // copy the payload into the buffer provided by the caller
     memcpy(buf+bytes_rcvd, bfs_in_buffer+4, bfs_in_buffer[3]);
 
     bytes_rcvd += bfs_in_buffer[3];
@@ -376,6 +400,7 @@ ssize_t read(int fd, void* buf, size_t count) {
   return bytes_rcvd;
 }
 
+// POSIX-compliant lseek()
 off_t lseek(int fd, off_t offset, int whence) {
   unsigned char result = 0;
 
@@ -427,6 +452,9 @@ off_t lseek(int fd, off_t offset, int whence) {
   return offset;
 }
 
+// POSIX-compliant unlink()
+// Caution: on systems other than Linux, POSIX unlink can unlink directories
+// possibly resulting in damage to the filesystem.  
 int unlink(const char* pathname) {
   unsigned char result = 0;
   unsigned char length;
@@ -470,6 +498,11 @@ int unlink(const char* pathname) {
   return 0;
 }
 
+
+// POSIX-compliant close
+// close only releases the file descriptor on the client side;
+// the actual file on the server is not closed until shutdown
+// or file descriptor reuse
 int close(int fd) {
   sem_wait(&bfs_semaphore);
   fd_table[fd] = 0;
@@ -478,6 +511,7 @@ int close(int fd) {
   return 0;
 }
 
+// POSIX-compliant rename
 int rename(const char* oldpath, const char* newpath) {
   int fd;
   unsigned char result;
@@ -528,5 +562,5 @@ int rename(const char* oldpath, const char* newpath) {
     return -1;
   }
 
-  return 1;
+  return 0;
 }
