@@ -287,11 +287,11 @@ static lnp_tx_result lnp_logical_write (unsigned char *data, int length)
     }
 
     // wait for result
-    while (1)
+    /*    while (1)
     {
         sigsuspend(&oldset);
         if ( !tx_active) break;
-    }
+	}*/
 
     if (tx_result == TX_ERROR) lnp_shutdown();
 
