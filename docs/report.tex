@@ -1,0 +1,472 @@
+\documentclass [10pt,letterpaper] {article}
+\usepackage{amssymb}
+\usepackage{graphicx}
+\usepackage{fullpage}
+
+\title{An IR-based Network Filesystem for Lego Mindstorms}
+\author{Rob Adams \and Shane Markstrum \and Matt Schnaider}
+
+
+\begin{document}
+
+\maketitle
+
+\section*{Abstract}
+\label{sec:abstract}
+
+The Lego Mindstorms RCX microcontroller features only a very limited
+amount of memory and processing power.  We develop a network
+filesystem that operates over the RCXs built-in infrared port.
+
+
+\section{Background}
+\label{sec:background}
+
+The Lego Mindstorms product is an inexpensive modular robotics
+platform, designed to make it easy for hobbyists and enthusiasts to
+build simple robots.  The heart of the system is the RCX brick, which
+features an Hitachi H8 microcontroller, along with 32KB of RAM
+\cite{java}.
+
+The operating system included with the RCX interprets programs
+compiled using a special Windows-based tool.  While this approach
+makes it easy to write programs for the system, the resulting code
+runs slowly because of the interpreter, and development is tied to a
+single platform.  Because of the limitations of this approach,
+BrickOS, a 3rd-party POSIX-like operating system, was developed for
+the RCX.  This enables much more sophisticated programs to run on the
+RCX \cite{web}.
+
+Because the total amount of RAM available is very limited, a secondary
+storage capability for BrickOS would be extremely useful.  In this
+project, we design and build such a system that operates over the
+built-in infrared port using a very lightweight protocol.  
+
+\section{Overall Design}
+\label{sec:design}
+
+BrickFS consists of a daemon that runs on a host computer, and a
+kernel component that runs as part of the BrickOS operating system.
+The daemon uses the host computer's filesystem to handle the actual
+file operations, and serves merely as a mediator between the RCX and
+the host filesystem.
+
+User programs running under the RCX can call BrickFS system calls,
+which adhere to the POSIX standard for file operations.  Programs can
+use BrickFS exactly as they would on any other POSIX system.
+
+When a request is made through a BrickFS system call by a thread on
+the RCX, BrickFS will send the appropriate packet to the server and
+then listen for a reply.  BrickFS registers a interrupt handler to
+wait for reply packets.  The interrupt handler copies the reply to a
+buffer, and this buffer is then processed asynchronously by the
+receiving thread.
+
+Semaphores ensure that at most one thread can be in the process of
+sending or receiving a packet, because buffer space is allocated to
+store only one packet coming and another one going.  Because of these
+semaphores, BrickFS is fully threadsafe.
+
+\section{The BrickFS Protocol}
+\label{sec:protocol}
+
+BFSP, the protocol used by BrickFS, is designed to be extremely
+lightweight and to move as much of the work off the RCX and onto the
+host computer as possible.  As such, the server daemon maintains
+almost all state.  The RCX merely keeps a table of which file
+descriptors have been allocated.  LNP, the LegOS networking protocol,
+is used to handle transmission details.  BFSP is built on top of LNP.
+(See \cite{web} for details on LNP).
+
+BFSP is a binary protocol, and has a protocol overhead of just 4 bytes
+per packet.  To see all the details of the protocol, see Appendix
+\ref{app:protocol}.
+
+
+\section{Applications}
+\label{sec:applications}
+
+We have thought of several useful application of BrickFS.  This is
+just a sampling of course; the possibilities are virtually limitless.
+
+\begin{itemize}
+\item Debugging.  Currently debugging programs running on the RCX is
+  an exercise in patience.  With BrickFS, the program can simply log
+  debugging output to a file and read it on the host system.
+\item Sensor logs.  The RCX could be used to collect data through its
+  sensors.  This data could then easily be logged to a file and read
+  on the host system and stored for future use, without taxing the RCX
+  resources.
+\item More flexible application.  Applications running on the RCX
+  could read data needed for operation from a file, reducing the
+  memory impact of these programs because they could read in only what
+  they need in a given situation.  It would even be possible to load
+  binary modules into the RCX dynamically at runtime through BrickFS.
+\end{itemize}
+
+\section{Extensions}
+\label{sec:extensions}
+
+Extensions to this work are numerous.  Here are some of the ideas that
+we would like to implement given infinite time:
+
+\begin{itemize}
+\item Implement a virtual memory system based on the external
+  filesystem, freeing applications from managing their own memory.
+\item Support a larger subset of the POSIX filesystem standard,
+  including perhaps permissions, symbolic links, and special files
+  like devices and FIFOs.  A stat call would also be useful.
+\item More robust handling of transmission difficulties (timeout and
+  retransmit).
+\end{itemize}
+
+\section{Conclusion}
+\label{sec:conclusion}
+
+BrickFS is a viable secondary storage solution for programs running on
+BrickOS.  It is lightweight and sufficiently fast that it could be
+used for a wide variety of applications.  BrickFS is POSIX-compliant,
+and very easy for user-level programs to use.
+
+\nocite{*}
+\bibliographystyle{plain}
+\bibliography{report}
+
+\appendix
+
+\section{BrickFS Filesystem Interface}
+\label{sec:fcntl}
+
+Following is the header file that defines the POSIX system calls for
+BrickFS.
+
+\begin{verbatim}
+#ifndef __fcntl_h__
+#define __fcntl_h__
+
+#define O_RDONLY 0x80 
+#define O_WRONLY 0x40
+#define O_RDWR   0xC0
+
+#define O_CREAT  0x20
+#define O_TRUNC  0x10
+#define O_APPEND 0x08
+
+// bitmasks for seek modes
+#define SEEK_SET (1 << 7)
+#define SEEK_CUR (1 << 6)
+#define SEEK_END (1 << 5)
+
+#include <mem.h>
+
+typedef int ssize_t;
+typedef long int off_t;
+
+int open(const char* pathname, int flags);
+int close(int fd);
+
+ssize_t read(int fd, void *buf, size_t count);
+ssize_t write(int fd, const void *buf, size_t count);
+off_t lseek(int fd, off_t offset, int whence);
+
+int unlink(const char* pathname);
+int close(int fd);
+int rename(const char* oldpath, const char* newpath);
+
+#endif//__fcntl_h__
+\end{verbatim}
+
+\section{BFSP - The BrickFS Protocol}
+\label{app:protocol}
+
+
+\subsection{Introduction}
+\label{sec:intro}
+
+This document describes, BFSP (BrickFS Protocol), the protocol used by
+BrickFS to implement a network-based filesystem on top of the LegOS
+Networking Protocol (LNP).
+
+BrickFS must run under extremely difficult circumstances.  First,
+because it will be a part of LegOS/BrickOS, it must be very small (at
+least on the client side), and because it must run under LNP, it must
+be able to handle packet collisions and dropped packets.  Finally,
+since it is running over a serial port at between 2400 and 4800 baud,
+it must be very lightweight.  This protocol is intended to achieve
+these three somewhat conflicting goals.
+
+
+\subsection{BFSP Packets}
+\label{sec:packets}
+
+Each BFSP packet consists of 3 bytes of control information followed
+by up to 250 bytes of data.  Each byte contains 8 bits.  Each byte
+must be formatted in network byte order (i.e. big-endian).
+
+The format of each packet is as follows:
+
+
+\subsubsection{Byte 0}
+The first 4 bits of this byte contain the command ID that describes
+what should be done with the data.  Possible values are as follows
+(see below for detailed information on the format of each packet and
+exactly what each command does):
+
+\begin{table}[htbp]
+  \centering
+  \begin{tabular}{|l|l|p{.7\textwidth}|}
+    \hline
+    Code & Name & Description \\
+    \hline
+    0 & OK       & This packet indicated the previous command completed
+    successfully.  Data may follow in the data section. \\
+    1 & Error    & An error has occurred.  An error code is provided in
+    the data section. \\
+    2 & Open     & The path given in the data segment should be
+    opened and associated with the specified file 
+    descriptor.  The server must respond with 
+    either an OK or an Error packet as appropriate. \\
+    3 & Read     & Read the specified number of bytes from the specified
+    file descriptor.  The server must respond with
+    either an OK or an Error packet as appropriate. \\
+    4 & Write    & Write the included data to the specified file
+    descriptor.  The server must respond with
+    either an OK or an Error packet as appropriate. \\
+    5 & Seek     & Seek in the specified file descriptor.  The server
+    must respond with either an OK or an Error packet as
+    appropriate. \\
+    6 & Unlink   & Unlink the pathname provided.  The server
+    must respond with either an OK or an Error packet as
+    appropriate. \\
+    7 & Mkdir    & Make a new directory at the path provided. The server
+    must respond with either an OK or an Error packet as
+    appropriate. \\
+    8 & Rename   & Rename a file or directory. The server
+    must respond with either an OK or an Error packet as
+    appropriate. \\
+    \hline
+  \end{tabular}
+  \caption{BFSP command codes}
+  \label{tab:commandcodes}
+\end{table}
+
+The remaining 4 bits of this byte give a BFSP Sequence Number.  The
+proper format for this value and what to do with it are discussed in
+the section BFSP Sequence Numbers below.
+
+
+\subsubsection{Byte 1}
+This byte is used to specify a file descriptor with commands 3, 4, 5,
+and 6.  With other commands, the value of this byte is undefined, and
+clients and servers must ignore the value.
+
+\subsubsection{Byte 2}
+The 8 bits of this byte are reserved for flags for specific commands.
+
+\subsubsection{Remaining Bytes}
+The remaining bytes are used for data appropriate to the specific
+command to be executed.  Note that for commands that accept variable
+length data segments, Byte 3 should be the length of the data followed
+by the actual data (this allows nul bytes to be transmitted as data).
+
+\subsection{Detailed Descriptions of Commands}
+\label{sec:detail}
+
+This section describe each BFSP command in detail.  If the server
+receives a command number not recognized, it must reply with an error
+packet with the error code \verb+ENOSYS+.
+
+
+\subsubsection{OK}
+
+No flags are needed in byte 2 for this command.  The sequence number
+on this packet must be the same as the sequence number of the packet
+to which it is responding.  If this packet is in response to a read
+command, then byte 3 must contain the length of the data segment
+returned, and the remaining bytes must be the actual data returned.
+
+
+\subsubsection{Error}
+
+No flags are needed in byte 2 for this command, except as indicated
+below.  The sequence number on this packet must be the same as that
+for the packet to which it is responding.
+
+Byte 3 will return the error number (errno) as shown in Table
+\ref{tab:errorcodes}.  Errors not fitting into these error numbers
+will be returned as \verb+EIO+.
+
+
+\begin{table}[htbp]
+  \centering
+  \begin{tabular}{|l|l|p{.75\textwidth}|}
+    \hline
+    Errno & Name & Description \\
+    \hline
+    0 & \verb+EOK+    & this value must never be returned \\
+    1 & \verb+EIO+     & an I/O error has occurred preventing servicing this
+    request \\
+    2 & \verb+EISDIR+  & an inappropriate operation was performed on a directory \\
+    3 & \verb+EBADF+   & an invalid file descriptor was specified or one not open
+    for reading/writing/seeking \\
+    4 & \verb+ENOSPC+  & the device has no room for the data being written \\
+    5 & \verb+EINVAL+  & an offset or whence flag provided is invalid, or the file
+    descriptor is attached to an object unsuitable for this
+    operation. \\
+    6 & \verb+ENFILE+  & the limit on the number of open files has been reached \\
+    7 & \verb+ENOENT+  & the file does not exist and \verb+O_CREAT+ was not
+    specified \\
+    8 & \verb+ENOMEM+  & insufficient memory is available to service the request \\
+    9 & \verb+ESQNC+   & the packet is out of sequence.  In this case, flags 4, 5, 6
+    and 7 will be used to specify the sequence number that the
+    server was expecting.  The client should retransmit the
+    requested packet or risk losing data. \\
+    10 & \verb+EBADP+  & Malformed packet.  Parsing of the command packet
+    failed. \\
+    11 & \verb+ENOSYS+ & Function not implemented. \\
+    \hline
+  \end{tabular}
+  \caption{BFSP Error Codes}
+  \label{tab:errorcodes}
+\end{table}
+
+
+
+
+\subsubsection{Open}
+
+The sequence number on this packet must be 1 plus the value of the
+previously transmitted packet.  The flags for this command are shown
+in Table \ref{tab:openflags}.
+
+\begin{table}[htbp]
+  \centering
+  \begin{tabular}{|l|l|p{.7\textwidth}|}
+    \hline
+    Position & Name & Description \\
+    \hline
+    0 & \verb+O_READ+   & the file should be opened for reading \\
+    1 & \verb+O_WRITE+  & the file should be opened for writing \\
+    2 & \verb+O_CREAT+  & the file should be created if it does not
+    exist \\
+    3 & \verb+O_TRUNC+  & the file should be truncated upon being
+    opened \\
+    4 & \verb+O_APPEND+ & the file pointer will be moved to the end of
+    file upon open \\
+    \hline
+  \end{tabular}
+  \caption{Open Flags for BFSP}
+  \label{tab:openflags}
+\end{table}
+
+Byte 3 must contain the length of the data segment to follow, and the
+remaining bytes must be the path to open, with `/' characters used as
+directory separators.  Only those characters allowed in UNIX pathnames
+are allowed in the pathname.
+
+The response to this command must be either an empty OK packet with
+the same sequence number or an error packet with the same sequence
+number containing an appropriate error number (See Error, above)
+
+When this command is received, the specified file descriptor should be
+associated with the file indicated by the path name provided.  Any
+file previously associated with the file descriptor will no longer be
+associated with that file descriptor.
+
+
+\subsubsection{Read}
+
+The sequence number on this packet must be 1 plus the value of the
+previously transmitted packet.  No flags are needed for this command.  
+
+The file indicated by the specified file descriptor should be read at
+the current file pointer for that file.  Byte 3 indicates how many
+bytes should be read.
+
+If EOF is reached before the specified number of bytes can be read,
+the total number of bytes actually read should be returned, along with
+the EOF.  Reading from a file with no data is not an error -- an OK
+packet should be returned with a data segment length of zero.
+
+Other errors should be indicated in an Error packet using an
+appropriate errno.
+
+
+\subsubsection{Write}
+
+The sequence number on this packet must be 1 plus the value of the
+previously transmitted packet.  No flags are needed for this command.  
+
+The data included in the data segment should be written to the file
+indicated by the file descriptor at the current file pointer for that
+file.  Either an OK or an Error packet should be returned to indicate
+success or failure.  An OK packet must contain the number of bytes
+successfully written in byte 3.
+
+
+\subsubsection{Seek}
+
+The sequence number on this packet must be 1 plus the value of the
+previously transmitted packet.  The flags for this command are as
+follows:
+
+
+\begin{table}[htbp]
+  \centering
+  \begin{tabular}{|l|l|p{.7\textwidth}|}
+    \hline
+    Position & Name & Description \\
+    \hline
+    0 & \verb+SEEK_SET+ & Seek from the beginning of the file \\
+    1 & \verb+SEEK_CUR+ & Seek from the current file pointer \\
+    2 & \verb+SEEK_END+ & Seek from the end of the file \\
+    3 & \verb+SEEK_BCK+ & Seek backwards. \\
+    \hline
+  \end{tabular}
+  \caption{Seek flags for BFSP}
+  \label{tab:seekflags}
+\end{table}
+
+Exactly one of \verb+SEEK_SET+, \verb+SEEK_CUR+, and \verb+SEEK_END+
+must be set.  Because the bytes are unsigned, \verb+SEEK_BCK+ is used
+to indicate a negative seek.  Byte 3 gives the seek offset.
+
+
+\subsubsection{Unlink}
+
+The sequence number on this packet must be 1 plus the value of the
+previously transmitted packet.  No flags are needed for this command.  
+
+Recursively unlinks the file path specified in the data segment.  An
+OK or Error packet should be returned as appropriate.
+
+
+\subsubsection{Mkdir}
+
+The sequence number on this packet must be 1 plus the value of the
+previously transmitted packet.  No flags are needed for this command.  
+
+Create the directory path specified.  An OK or Error packet should be
+returned as appropriate.
+
+
+\subsubsection{Rename}
+
+The sequence number on this packet must be 1 plus the value of the
+previously transmitted packet.  No flags are needed for this command.
+
+Rename the file associated with the specified file descriptor. The
+file descriptor must remain associated with the renamed file. 
+
+
+\subsection{BFSP Sequence Numbers}
+\label{sec:seqnum}
+
+The client should ``negotiate'' a valid sequence number with the server
+by sending a packet with a sequence number of its choosing.  It should
+then use the sequence number returned by the server in a resulting
+ESQNC error packet.  If the client guesses correctly, and receives an
+OK packet in reply, it should increment the sequence number it just
+used and use that for the next packet.
+
+\end{document}
