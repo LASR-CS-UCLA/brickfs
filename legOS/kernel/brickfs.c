@@ -106,11 +106,16 @@ int bfs_send_recv_pkt(unsigned char length) {
     cputs("wake ");
     sleep(1);
     
-    if ((bfs_in_buffer[0]>>4) == BFS_CERR) {
+    if (((bfs_in_buffer[0]&0xf0)>>4) == BFS_CERR) {
+      cputs("error");
+      sleep(1);
       if (bfs_in_buffer[3] == BFS_ESQNC) {
-	  bfs_out_buffer[0] = ((bfs_out_buffer[0] >> 4) << 4) | 
+	  bfs_out_buffer[0] = (bfs_out_buffer[0] & 0xf0) | 
 	                        bfs_in_buffer[2];
 	  bfs_seq_num = bfs_in_buffer[2] + 1;
+      }
+      else {
+	loop = 0;
       }
     } else {
       loop = 0;

@@ -44,7 +44,14 @@ int send_packet(unsigned char* pbuf, int len) {
     printf("Try number %d\n", tries);
   }
   printf("Out of loop\n");
-  return (result == TX_SUCCESS);}
+  if (((pbuf[0]&0xf0)>>4) == BFS_CERR) {
+    printf("pbuf is correct\n");
+  }
+  else {
+    printf("pbuf is totally FUCKED\n");
+  }
+  return result;
+}
 
 // send an error response packet.  Non-negative on success.
 int send_error(unsigned char errnum, 
@@ -53,12 +60,15 @@ int send_error(unsigned char errnum,
 	       unsigned char flags)
 {
   unsigned char pbuf[4];
-  pbuf[0] = (1 << 4) | seq_num;
+  int result;
+  pbuf[0] = (BFS_CERR << 4) | seq_num;
+  printf("pbuf[0] >> 4: %d, pbuf[0] & 0x0f: %d\n",(pbuf[0]&0xf0)>>4,pbuf[0] & 0x0f);
   pbuf[1] = fd;
   pbuf[2] = flags;
   pbuf[3] = errnum;
+  result = send_packet(pbuf, 4);
 
-  return send_packet(pbuf, 4);
+  return result;
 }
 
 // send an ok response packet.  Non-negative on success.
@@ -183,8 +193,10 @@ void handle_packet(const unsigned char* data,
     return;
   }
 
-  command = data[0] >> 4;
-  seq_num = (data[0] << 4) >> 4;
+  command = (data[0] & 0xf0) >> 4;
+  seq_num = data[0] & 0x0f;
+  printf("command: %d\n",command);
+  printf("seq_num: %d\n",seq_num);
   fd = data[1];
   flags = data[2];
   
@@ -193,6 +205,7 @@ void handle_packet(const unsigned char* data,
   if (seq_num != cur_seq_num) {
     printf("Sending error: BFS_ESQNC\n");
     send_error(BFS_ESQNC, seq_num, fd, cur_seq_num);
+    return;
   }
   printf("Good sequence number\n");
   ++cur_seq_num;
@@ -222,6 +235,7 @@ void handle_packet(const unsigned char* data,
     pathlength = min(data[3], length-4);
     files[fd].path = (char*)malloc(sizeof(char)*(pathlength+1));
     if (!files[fd].path) {
+      printf("Out of Memory\n");
       send_error(BFS_ENOMEM, seq_num, fd, 0);
     }
     memcpy (files[fd].path, data+4, pathlength);
@@ -235,6 +249,7 @@ void handle_packet(const unsigned char* data,
     if (BFS_EOK == result) {
       send_ok(0, 0, seq_num, fd);
     } else {
+      printf("I really haven't got a clue\n");
       send_error(result, seq_num, fd, 0);
     }
     return;
