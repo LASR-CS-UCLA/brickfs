@@ -1,0 +1,5 @@
+#!/bin/sh
+
+killall lnpd
+
+legOS/util/firmdl3 legOS/boot/legOS.srec

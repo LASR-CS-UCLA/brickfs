@@ -1,0 +1,11 @@
+#!/bin/sh
+
+killall lnpd
+
+legOS/util/dll -p0 legOS/demo/fstest0.lx
+legOS/util/dll -p1 legOS/demo/fstest1.lx
+legOS/util/dll -p2 legOS/demo/fstest2.lx
+legOS/util/dll -p3 legOS/demo/fstest3.lx
+legOS/util/dll -p4 legOS/demo/fstest4.lx
+
+~/legos/lnpd/lnpd+liblnp/lnpd/lnpd --nolock

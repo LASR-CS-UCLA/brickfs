@@ -1,0 +1,7 @@
+#!/bin/sh
+
+killall lnpd
+
+legOS/util/dll -p0 legOS/demo/fstest5.lx
+
+~/legos/lnpd/lnpd+liblnp/lnpd/lnpd --nolock
