@@ -67,7 +67,9 @@ int main(int argc, char **argv) {
   lseek(fd, -1, SEEK_CUR);
   readTest(fd);
 
-  unlink("shane");
+  rename("shane", "rob");
+
+  unlink("rob");
 
   cls("     ");  
   return 0;

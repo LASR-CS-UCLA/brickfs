@@ -27,5 +27,7 @@ ssize_t write(int fd, const void *buf, size_t count);
 off_t lseek(int fd, off_t offset, int whence);
 
 int unlink(const char* pathname);
+int close(int fd);
+int rename(const char* oldpath, const char* newpath);
 
 #endif//__fcntl_h__

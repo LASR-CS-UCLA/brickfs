@@ -241,7 +241,12 @@ ssize_t write(int fd, const void* buf, size_t count) {
   }
   
   while(bytes_remaining > 0) {
-
+    if(bytes_sent > 0) {
+      sem_post(&bfs_semaphore);
+      yield();
+      sem_wait(&bfs_semaphore);
+    }
+    
     if(bytes_remaining > MAX_PAYLOAD_SIZE) {
       count = MAX_PAYLOAD_SIZE;
     }
@@ -459,4 +464,68 @@ int unlink(const char* pathname) {
   }
 
   return 0;
+}
+
+int close(int fd) {
+  sem_wait(&bfs_semaphore);
+  fd_table[fd] = 0;
+  sem_post(&bfs_semaphore);
+
+  return 0;
+}
+
+int rename(const char* oldpath, const char* newpath) {
+  int fd;
+  unsigned char result;
+
+  fd = open(oldpath, O_RDONLY);
+
+  if(fd < 0) {
+    return -1;
+  }
+
+  sem_wait(&bfs_semaphore);
+
+  if(bfs_send_recv_pkt(bfs_format_pkt(BFS_CRENM, 
+				      fd,
+				      0,
+				      strlen(newpath),
+				      newpath))) {
+    cputs("sendf");
+    // set eio errno
+    sem_post(&bfs_semaphore);
+    close(fd);
+    return -1;
+  }
+
+  cputs("sends");
+  
+  result = bfs_in_buffer[0] >> 4;
+
+  sem_post(&bfs_semaphore);
+
+  close(fd);
+
+  if(result) {
+    switch (result) {
+    case BFS_EFCKU:  // Huh?
+    case BFS_EIO:
+      // set eio errno
+    case BFS_ENOMEM:
+      // set enomem errno
+    case BFS_ENOENT:
+      // set enoent errno
+    case BFS_EISDIR:
+      // set eisdir errno
+    case BFS_ENOSPC:
+      // set enospc errno
+    case BFS_ENFILE:
+      // set enfile errno
+    default:
+    }
+
+    return -1;
+  }
+
+  return 1;
 }
