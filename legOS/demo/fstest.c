@@ -62,28 +62,27 @@ int main(int argc, char **argv) {
   int fd = -1;
   int fd2 = -1;
 
-  /*
-    fd = openTest();
+  fd = openTest();
+  
+  lseek(fd, 1, SEEK_SET);
+  writeTest(fd);
     
-    lseek(fd, 1, SEEK_SET);
-    writeTest(fd);
-    
-    //  fd = openTest();
-    // lseek(fd, 0, BFS_SEEK_SET);
-    lseek(fd, -1, SEEK_END);
-    lseek(fd, -1, SEEK_CUR);
-    readTest(fd);
-    
-    rename("shane", "rob");
-    
-    unlink("rob");
-  */
+  //  fd = openTest();
+  // lseek(fd, 0, BFS_SEEK_SET);
+  lseek(fd, -1, SEEK_END);
+  lseek(fd, -1, SEEK_CUR);
+  readTest(fd);
+  
+  rename("shane", "rob");
+  
+  unlink("rob");
+  
 
   fd = open("matt", O_RDONLY);
   fd2 = open("cube", (O_WRONLY | O_TRUNC | O_CREAT));
 
   if( fd < 0 || fd2 < 0) {
-    cputs("ahhhh");
+    cputs("ofail");
     sleep(2);
   } else {
   

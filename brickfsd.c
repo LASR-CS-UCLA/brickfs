@@ -38,20 +38,17 @@ void handle_signal(int signal)
 int send_packet(unsigned char* pbuf, int len) {
   int tries = 0;
   int result = TX_SUCCESS+1;
-  printf("Now desperately trying to send a packet\n");
+  printf("Attempting to send a packet: ");
   while ((tries++ < 3) && result) {
     result = lnp_addressing_write(pbuf, len, DEST_ADDR, MY_PORT);
-    printf("Trying like mad\n");
-    printf("Try number %d\n", tries);
+    printf(". ");
   }
-  printf("Out of loop\n");
-  /*  if (((pbuf[0]&0xf0)>>4) == BFS_CERR) {
-      printf("pbuf is correct\n");
-      }
-      else {
-      printf("pbuf is totally FUCKED\n");
-      }
-  */
+  if(result) {
+    printf("Send failed.\n");
+  } else {
+    printf("Send succeeded.\n");
+  }
+
   return result;
 }
 
@@ -64,7 +61,6 @@ int send_error(unsigned char errnum,
   unsigned char pbuf[4];
   int result;
   pbuf[0] = (BFS_CERR << 4) | seq_num;
-  printf("pbuf[0] >> 4: %d, pbuf[0] & 0x0f: %d\n",(pbuf[0]&0xf0)>>4,pbuf[0] & 0x0f);
   pbuf[1] = fd;
   pbuf[2] = flags;
   pbuf[3] = errnum;
@@ -147,7 +143,7 @@ unsigned char open_file(int fd) {
   strcpy(fullpath, BFS_ROOT);
   strcat(fullpath, files[fd].path);
 
-  printf("Really opening: %s\n", fullpath);
+  printf("Opening file: %s\n", fullpath);
 
   files[fd].fd = open(fullpath, open_flags, S_IREAD | S_IWRITE);
 
@@ -209,12 +205,12 @@ void handle_packet(const unsigned char* data,
 
   command = (data[0] & 0xf0) >> 4;
   seq_num = data[0] & 0x0f;
-  printf("command: %d\n",command);
-  printf("seq_num: %d\n",seq_num);
+  printf("  command: %d\n",command);
+  printf("  seq_num: %d\n",seq_num);
   fd = data[1];
   flags = data[2];
-  printf("filedes: %d\n",fd);
-  printf("flagsss: %d\n",flags);
+  printf("  filedes: %d\n",fd);
+  printf("  flagsss: %d\n",flags);
   
   // check for the correct sequence number
   printf("Checking sequence number\n");
@@ -258,7 +254,7 @@ void handle_packet(const unsigned char* data,
     files[fd].path[pathlength] = '\0';
     files[fd].flags = flags;
 
-    printf("Opening path: %s\n", files[fd].path);
+    printf("Opening file: %s\n", files[fd].path);
 
     // TODO: strip off extra .. to avoid going below BFS_ROOT
 
@@ -268,7 +264,6 @@ void handle_packet(const unsigned char* data,
       files[fd].file_offset = 0;
       send_ok(0, 0, seq_num, fd);
     } else {
-      printf("I really haven't got a clue\n");
       send_error(result, seq_num, fd, 0);
     }
     return;
@@ -277,7 +272,7 @@ void handle_packet(const unsigned char* data,
     printf("\nProcessing read:\n");
     // 4 is the minimum length for a read packet
     if (length < 4) {
-      printf("bailing on efcku\n");
+      printf("Bailing on efcku\n");
       send_error(BFS_EFCKU, seq_num, fd, 0);
       return;
     }
@@ -296,7 +291,7 @@ void handle_packet(const unsigned char* data,
       return;
     }
 
-    printf("actually reading the file\n");
+    printf(" reading the file\n");
     // service the request
     tmp2 = read(files[fd].fd, buffer, tmp);
 
@@ -329,7 +324,6 @@ void handle_packet(const unsigned char* data,
 
     files[fd].file_offset += tmp2;
 
-    printf("sending crap to the brick\n");
     send_ok((unsigned char*) buffer, tmp2, seq_num, fd);
     return;
 
@@ -463,8 +457,7 @@ void handle_packet(const unsigned char* data,
     strcpy(fullpath, BFS_ROOT);
     strcat(fullpath, (char*) buffer);
 
-    printf("Trying to unlink: %s\n", buffer);
-    printf("Full path is: %s\n", fullpath);
+    printf("Trying to unlink: %s\n", fullpath);
 
     if(unlink(fullpath)) {
       switch(errno) {
@@ -481,11 +474,11 @@ void handle_packet(const unsigned char* data,
 	send_error(BFS_EIO, seq_num, fd, 0);
       }
 
-      printf("The price is wrong, bitch!\n");
+      printf("Error during unlink\n");
       return;
     }
 
-    printf("Unlink suscusflkdlke\n");
+    printf("Unlink successful.\n");
     
     send_ok(0, 0, seq_num, fd);
 

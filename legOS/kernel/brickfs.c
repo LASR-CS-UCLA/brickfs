@@ -109,7 +109,7 @@ int bfs_send_recv_pkt(unsigned char length) {
       return result;
     }
 
-    cputs("wait ");
+    cputs("waite");
     wait_event(&bfs_sleep, 0);
 
     cputs("wake ");
@@ -177,11 +177,11 @@ int open(const char* pathname, int flags) {
 
   if(bfs_allocate_fd(&fd)) {
     cputs("alocf");
+    sleep(2);
     // set max_files errno
     sem_post(&bfs_semaphore);
     return -1;
   }
-  cputs("alocs");
 
   length = bfs_format_pkt(BFS_COPEN, fd, flags, strlen(pathname), pathname);
 
