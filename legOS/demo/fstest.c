@@ -9,10 +9,10 @@ int openTest() {
   cputs("open");
   
   if(-1 != (fd = open("shane", (O_RDWR | O_CREAT)))) {
-    cputs("succ ");
+    cputs("osucc");
   }
   else {
-    cputs("fail ");
+    cputs("ofail");
   }
   sleep(1);
   
@@ -26,7 +26,7 @@ void writeTest(int fd) {
   cputs("write");
   sleep(1);
 
-  if(-1 != (wrote = write(fd, "is cute\n", 8))) {
+  if(-1 != (wrote = write(fd, "abcdefghijklmnopqrstuvwxyabcdefghijklmnopqrstuvwxyabcdefghijklmnopqrstuvwxyabcdefghijklmnopqrstuvwxyabcdefghijklmnopqrstuvwxyabcdefghijklmnopqrstuvwxyabcdefghijklmnopqrstuvwxyabcdefghijklmnopqrstuvwxy\n", 201))) {
     c[0] = wrote + '0';
     c[1] = 0;
     cputs(c);
@@ -37,14 +37,22 @@ void writeTest(int fd) {
 }
 void readTest(int fd) {
   int red = 0;
-  char c[6];
+  char c[260];
+  int i = 0;
+  char swap;
   c[5] = 0;
 
   cputs("read");
   sleep(1);
 
-  if(-1 != (red = read(fd, c , 5))) {
-    cputs(c);
+  if(-1 != (red = read(fd, c , 201))) {
+    for(i = 0; i < red; i+=5) {
+      swap = c[i + 5];
+      c[i + 5] = 0;
+      cputs(c+i);
+      c[i + 5] = swap;
+      msleep(500);
+    }
   } else {
     cputs("rfail");
   }
@@ -53,8 +61,9 @@ void readTest(int fd) {
 
 int main(int argc, char **argv) {
   int fd = openTest();
-  //  writeTest(fd);
+  writeTest(fd);
 
+  fd = openTest();
   readTest(fd);
 
   sleep(3);
