@@ -317,11 +317,6 @@ void handle_packet(const unsigned char* data,
       }
     }
 
-    // stuff the data into a character array
-    //    for(i = 0; i < tmp; i++) {
-    //  cbuffer[i] = (unsigned char) buffer[i];
-    //}
-
     files[fd].file_offset += tmp2;
 
     send_ok((unsigned char*) buffer, tmp2, seq_num, fd);

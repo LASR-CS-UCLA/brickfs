@@ -43,20 +43,19 @@ void readTest(int fd) {
 
   cputs("read ");
 
-  while(red > 0) {
-    if(-1 != (red = read(fd, c , 402))) {
-      for(i = 0; i < red; i+=5) {
-	swap = c[i + 5];
-	c[i + 5] = 0;
-	cputs(c+i);
-	c[i + 5] = swap;
-	msleep(100);
-      }
-    } else {
-      cputs("rfail");
+  if(-1 != (red = read(fd, c , 502))) {
+    for(i = 0; i < red; i+=5) {
+      swap = c[i + 5];
+      c[i + 5] = 0;
+      cputs(c+i);
+      c[i + 5] = swap;
+      msleep(100);
     }
+  } else {
+    cputs("rfail");
   }
 }
+
 
 int main(int argc, char **argv) {
   int fd = -1;
@@ -67,10 +66,9 @@ int main(int argc, char **argv) {
   lseek(fd, 1, SEEK_SET);
   writeTest(fd);
     
-  //  fd = openTest();
-  // lseek(fd, 0, BFS_SEEK_SET);
-  lseek(fd, -1, SEEK_END);
-  lseek(fd, -1, SEEK_CUR);
+  lseek(fd, 0, SEEK_SET);
+  //lseek(fd, -1, SEEK_END);
+  //lseek(fd, -1, SEEK_CUR);
   readTest(fd);
   
   rename("shane", "rob");
