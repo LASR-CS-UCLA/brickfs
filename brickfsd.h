@@ -1,10 +1,10 @@
 #ifndef BFS_BRICKFSD_H
 #define BFS_BRICKFSD_H
 
-#define MY_PORT  8
+#define MY_PORT  0x7
 
 #define DEST_HOST 0
-#define DEST_PORT 8
+#define DEST_PORT 2
 #define DEST_ADDR ( DEST_HOST << 4 | DEST_PORT )
 #define MAX_LEN 253
 

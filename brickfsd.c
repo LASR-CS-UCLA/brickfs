@@ -25,7 +25,7 @@ unsigned int buffer[1024];
 unsigned char cbuffer[1024];
 
 // handle SIGINT appropriately
-void hangle_signal(int signal)
+void handle_signal(int signal)
 {
   // clean up as appropriate
 
@@ -45,8 +45,7 @@ int send_packet(unsigned char* pbuf, int len) {
 					     MY_PORT)
 			)
 	 );
-  return (result == TX_SUCCESS);
-}
+  return (result == TX_SUCCESS);}
 
 // send an error response packet.  Non-negative on success.
 int send_error(unsigned char errnum, 
@@ -176,6 +175,8 @@ void handle_packet(const unsigned char* data,
   int tmp2;
   int tmp;
   int i;
+
+  printf("Handling packet\n");
 
   if (length < 3) {
     send_error(BFS_EFCKU, seq_num, fd, 0);
@@ -452,7 +453,7 @@ int main(int argc, char *argv[])
 
   // set event handlers
   lnp_addressing_set_handler (MY_PORT, handle_packet);
-  signal(SIGINT, hangle_signal);
+  signal(SIGINT, handle_signal);
   
   // wait for events
   while (1) {

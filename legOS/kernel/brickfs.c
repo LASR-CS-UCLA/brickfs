@@ -7,9 +7,9 @@
 #define MAX_PKT_SIZE 251
 #define MAX_TX_RETRIES 4
 
-#define BFS_PORT  8
-#define DEST_HOST 0
-#define DEST_PORT 8
+#define BFS_PORT  2
+#define DEST_HOST 0x8
+#define DEST_PORT 0x7
 #define DEST_ADDR ( (DEST_HOST << 4) | DEST_PORT )
 
 #define BFS_COK     0
@@ -44,7 +44,7 @@
 
 sem_t bfs_semaphore;
 
-int bfs_sleep = 0;
+int bfs_wake = 0;
 
 unsigned char bfs_seq_num;
 
@@ -52,8 +52,8 @@ unsigned char fd_table[MAX_OPEN_FILES];
 unsigned char bfs_in_buffer[MAX_PKT_SIZE];
 unsigned char bfs_out_buffer[MAX_PKT_SIZE];
 
-wakeup_t bfs_wake(wakeup_t timeout) {
-  return !bfs_sleep;
+wakeup_t bfs_sleep(wakeup_t timeout) {
+  return bfs_wake;
 }
 
 void bfs_handler(const unsigned char* data, 
@@ -61,10 +61,10 @@ void bfs_handler(const unsigned char* data,
 		 unsigned char src) {
 
   // check to make sure the source is the expected endpoint
-  if(src == DEST_ADDR) {
+  //  if(src == DEST_ADDR) {
     memcpy(bfs_in_buffer, data, length);
-    bfs_sleep = 0;
-  }
+    bfs_wake = 1;
+    //  }
 
 }
 
@@ -94,9 +94,12 @@ int bfs_send_recv_pkt(unsigned char length) {
     if(result) {
       return result;
     }
+
+    cputs("sleep");
+    sleep(1);
     
-    bfs_sleep = 1;
-    wait_event(&bfs_wake, 0);
+    bfs_wake = 0;
+    wait_event(&bfs_sleep, 0);
     
     if ((bfs_in_buffer[0]>>4) == BFS_CERR) {
       if (bfs_in_buffer[3] == BFS_ESQNC) {
@@ -148,25 +151,39 @@ int open(const char* pathname, int flags) {
   unsigned char result = 0;
   unsigned char length;
 
-  sem_wait(&bfs_semaphore);
- 
+  cputs("wait");
+  sleep(1);
+  //  sem_wait(&bfs_semaphore);
+  cputs("got");
+  sleep(1);
+
   if(bfs_allocate_fd(&fd)) {
+    cputs("alocf");
+    sleep(1);
     // set max_files errno
-    sem_post(&bfs_semaphore);
+    //    sem_post(&bfs_semaphore);
     return -1;
   }
- 
+  cputs("alocs");
+  sleep(1);
+
   length = bfs_format_pkt(BFS_COPEN, fd, flags, strlen(pathname), pathname);
-  
+
+  cputs("send ");  
+  sleep(1);
   if(bfs_send_recv_pkt(length)) {
+    cputs("sendf");
+    sleep(1);    
     // set eio errno
-    sem_post(&bfs_semaphore);
+    //    sem_post(&bfs_semaphore);
     return -1;
   }
-  
+  cputs("sends");
+  sleep(1);
+
   result = bfs_in_buffer[0] >> 4;
 
-  sem_post(&bfs_semaphore);
+  //  sem_post(&bfs_semaphore);
 
   if(result) {
     switch (result) {
