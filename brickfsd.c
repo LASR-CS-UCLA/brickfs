@@ -88,10 +88,10 @@ int send_ok(unsigned char* data,
   pbuf[0] = seq_num;
   pbuf[1] = fd;
   pbuf[2] = 0;
-  pbuf[3] = (char)len;
+  pbuf[3] = (unsigned char)len;
 
   if (len > 0) {
-    memcpy(data, pbuf+4, len);
+    memcpy(pbuf+4, data, len);
   }
 
   return send_packet(pbuf, len+4);
@@ -269,8 +269,10 @@ void handle_packet(const unsigned char* data,
     return;
     
   case BFS_CREAD: // Read
+    printf("\nProcessing read:\n");
     // 4 is the minimum length for a read packet
     if (length < 4) {
+      printf("bailing on efcku\n");
       send_error(BFS_EFCKU, seq_num, fd, 0);
       return;
     }
@@ -278,17 +280,24 @@ void handle_packet(const unsigned char* data,
     // get the number of bytes to read
     tmp = data[3];
     if (tmp > MAX_LEN-4) {
+      printf("bailing on efcku for bytes read too many\n");
       send_error(BFS_EFCKU, seq_num, fd, 0);
       return;
     }
 
     if (!files[fd].open) {
+      printf("bailing cause the fd isn't open\n");
       send_error(BFS_EBADF, seq_num, fd, 0);
       return;
     }
 
+    printf("actually reading the file\n");
     // service the request
     tmp2 = read(files[fd].fd, buffer, tmp);
+
+    printf("read %d bytes\n", tmp2);
+    buffer[tmp2] = 0;
+    printf("read: %s\n", buffer);
 
     if (tmp2 < 0) {
       switch (errno) {
@@ -313,7 +322,9 @@ void handle_packet(const unsigned char* data,
     //  cbuffer[i] = (unsigned char) buffer[i];
     //}
 
+    printf("sending crap to the brick\n");
     send_ok((unsigned char*) buffer, tmp2, seq_num, fd);
+    return;
 
   case BFS_CWRTE: // Write
     printf("Beginning write\n");
