@@ -303,12 +303,13 @@ ssize_t write(int fd, const void* buf, size_t count) {
 }
 
 ssize_t read(int fd, void* buf, size_t count) {
-  unsigned char result;
+  unsigned char result = 0;
   
-  ssize_t readlen = 0;
+  ssize_t bytes_rcvd = 0;
+  size_t bytes_remaining = count;
 
   // Force reads to request at most MAX_PAYLOAD_SIZE bytes
-  count = (count > MAX_PAYLOAD_SIZE) ? MAX_PAYLOAD_SIZE : count;
+  //  count = (count > MAX_PAYLOAD_SIZE) ? MAX_PAYLOAD_SIZE : count;
 
   cputs("swait");
   sem_wait(&bfs_semaphore);
@@ -319,17 +320,45 @@ ssize_t read(int fd, void* buf, size_t count) {
     // Set Errno to be ebadf
     return -1;
   }
-  
-  cputs("send ");
-  if (bfs_send_recv_pkt(bfs_format_pkt(BFS_CREAD, fd, 0, count, 0))) {
-    cputs("sendf");
-    // set eio errno
-    sem_post(&bfs_semaphore);
-    return -1;
-  }
-  cputs("sends");
 
-  result = bfs_in_buffer[0] >> 4;
+  while(bytes_remaining > 0) {
+    if(bytes_rcvd > 0) {
+      sem_post(&bfs_semaphore);
+      yield();
+      sem_wait(&bfs_semaphore);
+    }
+
+    if(bytes_remaining > MAX_PAYLOAD_SIZE) {
+      count = MAX_PAYLOAD_SIZE;
+    }
+    else {
+      count = bytes_remaining;
+    }
+
+    cputs("send ");
+    if (bfs_send_recv_pkt(bfs_format_pkt(BFS_CREAD, fd, 0, count, 0))) {
+      cputs("sendf");
+      // set eio errno
+      sem_post(&bfs_semaphore);
+      return -1;
+    }
+    cputs("sends");
+
+    result = bfs_in_buffer[0] >> 4;
+
+    if(result) {
+      break;
+    }
+
+    memcpy(buf+bytes_rcvd, bfs_in_buffer+4, bfs_in_buffer[3]);
+
+    bytes_rcvd += bfs_in_buffer[3];
+    bytes_remaining -= bfs_in_buffer[3];
+
+    if(bfs_in_buffer[3] < count) {
+      break;
+    }
+  }
 
   if(result) {
     switch (result) {
@@ -353,18 +382,9 @@ ssize_t read(int fd, void* buf, size_t count) {
     return -1;    
   }
 
-  readlen += bfs_in_buffer[3];
-
-  if ( bfs_in_buffer[3] == 0 ) {
-    sem_post(&bfs_semaphore);
-    return 0;
-  }
-
-  memcpy(buf, bfs_in_buffer+4, bfs_in_buffer[3]);
-
   sem_post(&bfs_semaphore);
 
-  return readlen;
+  return bytes_rcvd;
 }
 
 off_t lseek(int fd, off_t offset, int whence) {
