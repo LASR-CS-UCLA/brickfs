@@ -38,15 +38,8 @@ void handle_signal(int signal)
 int send_packet(unsigned char* pbuf, int len) {
   int tries = 0;
   int result = TX_SUCCESS+1;
-  printf("Attempting to send a packet: ");
   while ((tries++ < 3) && result) {
     result = lnp_addressing_write(pbuf, len, DEST_ADDR, MY_PORT);
-    printf(". ");
-  }
-  if(result) {
-    printf("Send failed.\n");
-  } else {
-    printf("Send succeeded.\n");
   }
 
   return result;
@@ -114,8 +107,6 @@ unsigned char open_file(int fd) {
   int open_flags = 0;
   unsigned int flags = files[fd].flags;
 
-  printf("Flags: %d\n", flags);
-
   // assemble the correct open flags
   if (flags & BFS_O_READ) {
     if (flags & BFS_O_WRITE) {
@@ -170,7 +161,6 @@ unsigned char open_file(int fd) {
   }
   files[fd].open = 1;
 
-  printf("Returning OK\n");
   return BFS_EOK;
   
 }
@@ -195,7 +185,7 @@ void handle_packet(const unsigned char* data,
   unsigned char bytes_remaining;
   int i;
 
-  printf("Handling packet\n");
+  printf("Handling packet:\n");
 
   if (length < 3) {
     printf("Sending error: BFS_EFCKU\n");
@@ -210,19 +200,15 @@ void handle_packet(const unsigned char* data,
   fd = data[1];
   flags = data[2];
   printf("  filedes: %d\n",fd);
-  printf("  flagsss: %d\n",flags);
+  printf("  flags:   %d\n",flags);
   
   // check for the correct sequence number
-  printf("Checking sequence number\n");
   if (seq_num != cur_seq_num) {
-    printf("Sending error: BFS_ESQNC\n");
     send_error(BFS_ESQNC, seq_num, fd, cur_seq_num);
     return;
   }
-  printf("Good sequence number\n");
   cur_seq_num = (cur_seq_num+1)%8;
 
-  printf("Processing command %d\n", command);
   switch (command) {
   case BFS_COK: // OK
     // PONG!
@@ -254,8 +240,6 @@ void handle_packet(const unsigned char* data,
     files[fd].path[pathlength] = '\0';
     files[fd].flags = flags;
 
-    printf("Opening file: %s\n", files[fd].path);
-
     // TODO: strip off extra .. to avoid going below BFS_ROOT
 
     // open the file
@@ -269,7 +253,7 @@ void handle_packet(const unsigned char* data,
     return;
     
   case BFS_CREAD: // Read
-    printf("\nProcessing read:\n");
+    printf("Reading from %s\n", files[fd].path);
     // 4 is the minimum length for a read packet
     if (length < 4) {
       printf("Bailing on efcku\n");
@@ -291,13 +275,11 @@ void handle_packet(const unsigned char* data,
       return;
     }
 
-    printf(" reading the file\n");
     // service the request
     tmp2 = read(files[fd].fd, buffer, tmp);
 
-    printf("read %d bytes\n", tmp2);
+    printf("Read %d bytes\n", tmp2);
     buffer[tmp2] = '\0';
-    printf("read: '%s'\n", buffer);
 
     if (tmp2 < 0) {
       switch (errno) {
@@ -323,7 +305,7 @@ void handle_packet(const unsigned char* data,
     return;
 
   case BFS_CWRTE: // Write
-    printf("Beginning write\n");
+    printf("Writing to %s\n", files[fd].path);
     // 4 is the minimum length for a write packet
     if (length < 4) {
       send_error(BFS_EFCKU, seq_num, fd, 0);
@@ -339,7 +321,6 @@ void handle_packet(const unsigned char* data,
       return;
     }
 
-    printf("Trying to write %d bytes.\n", tmp);
     // service the request
     tmp2 = write(files[fd].fd, data+4, tmp);
     printf("Wrote %d bytes.\n", tmp2);
@@ -369,7 +350,7 @@ void handle_packet(const unsigned char* data,
     return;
 
   case BFS_CSEEK: // Seek
-    printf("Attempting seek.\n");
+    printf("Seeking.\n");
 
     // 4 is the minimum length for a seek packet
     if (length < 4) {
@@ -394,8 +375,6 @@ void handle_packet(const unsigned char* data,
       endian_buffer[i++] = data[ 3 + bytes_remaining ];
       --bytes_remaining;
     }
-
-    printf("Computed offset of: %d\n", (int) offset);
 
     // enforce mutual exclusivity of the whence flags
     if (((flags & BFS_SEEK_SET) && (flags & BFS_SEEK_CUR)) ||
@@ -438,8 +417,6 @@ void handle_packet(const unsigned char* data,
     return;
 
   case BFS_CULNK: // Unlink
-    printf("Trying to unlink\n");
-
     if (length < 5 && data[3] > 0 && (data[3] + 4) <= length) {
       printf("Bailing on efcku\n");
       send_error(BFS_EFCKU, seq_num, fd, 0);
@@ -452,7 +429,7 @@ void handle_packet(const unsigned char* data,
     strcpy(fullpath, BFS_ROOT);
     strcat(fullpath, (char*) buffer);
 
-    printf("Trying to unlink: %s\n", fullpath);
+    printf("Unlinking: %s\n", fullpath);
 
     if(unlink(fullpath)) {
       switch(errno) {
@@ -473,8 +450,6 @@ void handle_packet(const unsigned char* data,
       return;
     }
 
-    printf("Unlink successful.\n");
-    
     send_ok(0, 0, seq_num, fd);
 
     return;
@@ -512,28 +487,32 @@ void handle_packet(const unsigned char* data,
     strcpy(fullpath2, BFS_ROOT);
     strcat(fullpath2, files[fd].path);
 
+    printf("Renaming %s to %s\n", fullpath, fullpath2);
+
     tmp2 = rename(fullpath, fullpath2);
     
     if (tmp2 < 0) {
       switch (errno) {
       case EINVAL:
 	send_error(BFS_EINVAL, seq_num, fd, 0);
-	return;
+	break;
       case ENOMEM:
 	send_error(BFS_ENOMEM, seq_num, fd, 0);
-	return;
+	break;
       case ENOSPC:
 	send_error(BFS_ENOSPC, seq_num, fd, 0);
-	return;
+	break;
       case EISDIR:
 	send_error(BFS_EISDIR, seq_num, fd, 0);
-	return;
+	break;
       case EIO:
       default:
 	send_error(BFS_EIO, seq_num, fd, 0);
-	return;
-
+	break;
       }
+
+      printf("Error in rename: %d\n", errno);
+      return;
     }
 
     send_ok(0, 0, seq_num, fd);

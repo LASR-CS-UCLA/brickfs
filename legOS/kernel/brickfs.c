@@ -59,6 +59,9 @@ unsigned char fd_table[MAX_OPEN_FILES];
 unsigned char bfs_in_buffer[MAX_PKT_SIZE];
 unsigned char bfs_out_buffer[MAX_PKT_SIZE];
 
+const char* CLEAR = "     ";
+const char* WAIT = "wait ";
+
 wakeup_t bfs_sleep(wakeup_t timeout) {
   return bfs_wake;
 }
@@ -66,8 +69,6 @@ wakeup_t bfs_sleep(wakeup_t timeout) {
 void bfs_handler(const unsigned char* data, 
 		 unsigned char length, 
 		 unsigned char src) {
-
-  cputs("handl");
 
   // check to make sure the source is the expected endpoint
   //  if(src == DEST_ADDR) {
@@ -109,15 +110,13 @@ int bfs_send_recv_pkt(unsigned char length) {
       return result;
     }
 
-    cputs("waite");
+    cputs(WAIT);
     wait_event(&bfs_sleep, 0);
 
-    cputs("wake ");
+    cputs(CLEAR);
     
     if (((bfs_in_buffer[0] & 0xf0)>>4) == BFS_CERR) {
-      cputs("error");
       if (bfs_in_buffer[3] == BFS_ESQNC) {
-	cputs("esqnc");
 	  bfs_out_buffer[0] = (bfs_out_buffer[0] & 0xf0) | 
 	                        bfs_in_buffer[2];
 	  bfs_seq_num = (bfs_in_buffer[2] + 1)%8;
@@ -171,12 +170,11 @@ int open(const char* pathname, int flags) {
   unsigned char result = 0;
   unsigned char length;
 
-  cputs("swait");
+  cputs(WAIT);
   sem_wait(&bfs_semaphore);
-  cputs("sgot");
+  cputs(CLEAR);
 
   if(bfs_allocate_fd(&fd)) {
-    cputs("alocf");
     sleep(2);
     // set max_files errno
     sem_post(&bfs_semaphore);
@@ -185,14 +183,11 @@ int open(const char* pathname, int flags) {
 
   length = bfs_format_pkt(BFS_COPEN, fd, flags, strlen(pathname), pathname);
 
-  cputs("send ");  
   if(bfs_send_recv_pkt(length)) {
-    cputs("sendf");
     // set eio errno
     sem_post(&bfs_semaphore);
     return -1;
   }
-  cputs("sends");
 
   result = bfs_in_buffer[0] >> 4;
 
@@ -230,9 +225,9 @@ ssize_t write(int fd, const void* buf, size_t count) {
   ssize_t bytes_sent = 0;
   size_t bytes_remaining = count;
 
-  cputs("swait");
+  cputs(WAIT);
   sem_wait(&bfs_semaphore);
-  cputs("sgot ");
+  cputs(CLEAR);
 
   if ( (fd >= 256 || fd < 0) || !(fd_table[fd] & O_WRONLY) ) {
     sem_post(&bfs_semaphore);
@@ -254,18 +249,15 @@ ssize_t write(int fd, const void* buf, size_t count) {
       count = bytes_remaining;
     }
 
-    cputs("send ");
     if (bfs_send_recv_pkt(bfs_format_pkt(BFS_CWRTE, 
 					 fd,
 					 0,
 					 count,
 					 buf+bytes_sent))) {
-      cputs("sendf");
       // set eio errno
       sem_post(&bfs_semaphore);
       return -1;
     }
-    cputs("sends");
 
     result = bfs_in_buffer[0] >> 4;
 
@@ -311,9 +303,9 @@ ssize_t read(int fd, void* buf, size_t count) {
   // Force reads to request at most MAX_PAYLOAD_SIZE bytes
   //  count = (count > MAX_PAYLOAD_SIZE) ? MAX_PAYLOAD_SIZE : count;
 
-  cputs("swait");
+  cputs(WAIT);
   sem_wait(&bfs_semaphore);
-  cputs("sgot ");
+  cputs(CLEAR);
 
   if ( (fd >= 256 || fd < 0) || !(fd_table[fd] & O_RDONLY) ) {
     sem_post(&bfs_semaphore);
@@ -335,14 +327,11 @@ ssize_t read(int fd, void* buf, size_t count) {
       count = bytes_remaining;
     }
 
-    cputs("send ");
     if (bfs_send_recv_pkt(bfs_format_pkt(BFS_CREAD, fd, 0, count, 0))) {
-      cputs("sendf");
       // set eio errno
       sem_post(&bfs_semaphore);
       return -1;
     }
-    cputs("sends");
 
     result = bfs_in_buffer[0] >> 4;
 
@@ -402,12 +391,10 @@ off_t lseek(int fd, off_t offset, int whence) {
 				      whence, 
 				      sizeof(off_t), 
 				      (char*) &offset))) {
-    cputs("sendf");
     // set eio errno
     sem_post(&bfs_semaphore);
     return -1;
   }
-  cputs("sends");
   
   result = bfs_in_buffer[0] >> 4;
 
@@ -437,27 +424,24 @@ off_t lseek(int fd, off_t offset, int whence) {
 
   sem_post(&bfs_semaphore);
      
-  return (off_t) -1;
+  return offset;
 }
 
 int unlink(const char* pathname) {
   unsigned char result = 0;
   unsigned char length;
 
-  cputs("swait");
+  cputs(WAIT);
   sem_wait(&bfs_semaphore);
-  cputs("sgot ");
+  cputs(CLEAR);
 
   length = bfs_format_pkt(BFS_CULNK, 0, 0, strlen(pathname), pathname);
 
-  cputs("send ");  
   if(bfs_send_recv_pkt(length)) {
-    cputs("sendf");
     // set eio errno
     sem_post(&bfs_semaphore);
     return -1;
   }
-  cputs("sends");
 
   result = bfs_in_buffer[0] >> 4;
 
@@ -511,15 +495,12 @@ int rename(const char* oldpath, const char* newpath) {
 				      0,
 				      strlen(newpath),
 				      newpath))) {
-    cputs("sendf");
     // set eio errno
     sem_post(&bfs_semaphore);
     close(fd);
     return -1;
   }
 
-  cputs("sends");
-  
   result = bfs_in_buffer[0] >> 4;
 
   sem_post(&bfs_semaphore);

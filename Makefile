@@ -2,7 +2,7 @@
 LIBS= -llnp
 
 CINC = -I. -I./liblnp
-CFLAGS=-O2 -Wall -pedantic $(CINC)
+CFLAGS=-O2 -Wall $(CINC)
 LDFLAGS = -L./liblnp
 
 TARGET = brickfsd

@@ -7,7 +7,7 @@
 # name for the legOS kernel
 KERNEL=../boot/legOS
 
-PROGRAMS=helloworld.lx rover.lx linetrack.lx robots.lx c++.lx fstest.lx
+PROGRAMS=helloworld.lx rover.lx linetrack.lx robots.lx c++.lx fstest.lx fstest0.lx fstest1.lx fstest2.lx fstest3.lx fstest4.lx fstest5.lx
 # extra dynamic sources
 DOBJECTS=
 
