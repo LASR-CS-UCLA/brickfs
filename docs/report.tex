@@ -25,7 +25,7 @@ filesystem that operates over the RCXs built-in infrared port.
 The Lego Mindstorms product is an inexpensive modular robotics
 platform, designed to make it easy for hobbyists and enthusiasts to
 build simple robots.  The heart of the system is the RCX brick, which
-features an Hitachi H8 microcontroller, along with 32KB of RAM
+features an Hitachi H8 microcontroller, along with 32\,KB of RAM
 \cite{java}.
 
 The operating system included with the RCX interprets programs
@@ -45,10 +45,10 @@ built-in infrared port using a very lightweight protocol.
 \section{Overall Design}
 \label{sec:design}
 
-BrickFS consists of a daemon that runs on a host computer, and a
+BrickFS consists of a daemon that runs on a host computer and a
 kernel component that runs as part of the BrickOS operating system.
 The daemon uses the host computer's filesystem to handle the actual
-file operations, and serves merely as a mediator between the RCX and
+file operations and serves merely as a mediator between the RCX and
 the host filesystem.
 
 User programs running under the RCX can call BrickFS system calls,
@@ -74,11 +74,11 @@ BFSP, the protocol used by BrickFS, is designed to be extremely
 lightweight and to move as much of the work off the RCX and onto the
 host computer as possible.  As such, the server daemon maintains
 almost all state.  The RCX merely keeps a table of which file
-descriptors have been allocated.  LNP, the LegOS networking protocol,
-is used to handle transmission details.  BFSP is built on top of LNP.
-(See \cite{web} for details on LNP).
+descriptors have been allocated.  LNP, the LegOS Networking Protocol,
+is used to handle link layer transmission details.  BFSP is built on
+top of LNP.  (See \cite{web} for details on LNP).
 
-BFSP is a binary protocol, and has a protocol overhead of just 4 bytes
+BFSP is a binary protocol and has a protocol overhead of just 4 bytes
 per packet.  To see all the details of the protocol, see Appendix
 \ref{app:protocol}.
 
@@ -119,6 +119,20 @@ we would like to implement given infinite time:
 \item More robust handling of transmission difficulties (timeout and
   retransmit).
 \end{itemize}
+
+\section{Division of Effort}
+\label{sec:effort}
+
+The entire project required approximately 200 hours of effort.  These
+were divided roughly evenly among the three authors.  Rob wrote the
+original draft of the protocol specification and the first iteration
+of the BrickFS daemon.  Matt and Shane co-authored the bulk of the
+kernel component, and performed the initial integration with LegOS.
+Rob and Shane familiarized themselves with LNP, and determined how to
+leverage it for BrickFS.  All three of us worked on testing and
+debugging.  Rob and Matt worked on the slides for the presentation.
+Rob wrote the initial draft of this report, and Matt and Shane edited
+it and prepared the materials or submission.
 
 \section{Conclusion}
 \label{sec:conclusion}
@@ -267,7 +281,7 @@ The 8 bits of this byte are reserved for flags for specific commands.
 The remaining bytes are used for data appropriate to the specific
 command to be executed.  Note that for commands that accept variable
 length data segments, Byte 3 should be the length of the data followed
-by the actual data (this allows nul bytes to be transmitted as data).
+by the actual data (this allows null bytes to be transmitted as data).
 
 \subsection{Detailed Descriptions of Commands}
 \label{sec:detail}
@@ -470,3 +484,6 @@ OK packet in reply, it should increment the sequence number it just
 used and use that for the next packet.
 
 \end{document}
+% LocalWords:  RCX RCXs Mindstorms BrickOS POSIX BrickFS BFSP LNP LegOS Mkdir
+% LocalWords:  ENOSYS errno EIO EOK EISDIR EBADF ENOSPC EINVAL ENFILE ENOENT
+% LocalWords:  CREAT ENOMEM ESQNC EBADP TRUNC EOF BCK
