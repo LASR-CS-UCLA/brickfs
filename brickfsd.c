@@ -22,7 +22,7 @@ unsigned char cur_seq_num = 0;
 char fullpath[1024];
 char fullpath2[1024];
 
-unsigned int buffer[1024];
+unsigned char buffer[1024];
 unsigned char cbuffer[1024];
 
 // handle SIGINT appropriately
@@ -296,8 +296,8 @@ void handle_packet(const unsigned char* data,
     tmp2 = read(files[fd].fd, buffer, tmp);
 
     printf("read %d bytes\n", tmp2);
-    buffer[tmp2] = 0;
-    printf("read: %s\n", buffer);
+    buffer[tmp2] = '\0';
+    printf("read: '%s'\n", buffer);
 
     if (tmp2 < 0) {
       switch (errno) {
@@ -343,8 +343,10 @@ void handle_packet(const unsigned char* data,
       return;
     }
 
+    printf("Trying to write %d bytes.\n", tmp);
     // service the request
     tmp2 = write(files[fd].fd, data+4, tmp);
+    printf("Wrote %d bytes.\n", tmp2);
 
     if (tmp2 < 0) {
       switch (errno) {

@@ -26,7 +26,7 @@ void writeTest(int fd) {
   cputs("write");
   sleep(1);
 
-  if(-1 != (wrote = write(fd, "abcdefghijklmnopqrstuvwxyabcdefghijklmnopqrstuvwxyabcdefghijklmnopqrstuvwxyabcdefghijklmnopqrstuvwxyabcdefghijklmnopqrstuvwxyabcdefghijklmnopqrstuvwxyabcdefghijklmnopqrstuvwxyabcdefghijklmnopqrstuvwxy\n", 201))) {
+  if(-1 != (wrote = write(fd, "abcdefghijklmnopqrstuvwxyabcdefghijklmnopqrstuvwxyabcdefghijklmnopqrstuvwxyabcdefghijklmnopqrstuvwxyabcdefghijklmnopqrstuvwxyabcdefghijklmnopqrstuvwxyabcdefghijklmnopqrstuvwxyabcdefghijklmnopqrstuvwxy\nabcdefghijklmnopqrstuvwxyabcdefghijklmnopqrstuvwxyabcdefghijklmnopqrstuvwxyabcdefghijklmnopqrstuvwxyabcdefghijklmnopqrstuvwxyabcdefghijklmnopqrstuvwxyabcdefghijklmnopqrstuvwxyabcdefghijklmnopqrstuvwxy\n", 402))) {
     c[0] = wrote + '0';
     c[1] = 0;
     cputs(c);
@@ -36,25 +36,27 @@ void writeTest(int fd) {
   sleep(1);
 }
 void readTest(int fd) {
-  int red = 0;
-  char c[260];
+  int red = 1;
+  char c[520];
   int i = 0;
   char swap;
   c[5] = 0;
 
-  cputs("read");
+  cputs("read ");
   sleep(1);
 
-  if(-1 != (red = read(fd, c , 201))) {
-    for(i = 0; i < red; i+=5) {
-      swap = c[i + 5];
-      c[i + 5] = 0;
-      cputs(c+i);
-      c[i + 5] = swap;
-      msleep(500);
+  while(red > 0) {
+    if(-1 != (red = read(fd, c , 402))) {
+      for(i = 0; i < red; i+=5) {
+	swap = c[i + 5];
+	c[i + 5] = 0;
+	cputs(c+i);
+	c[i + 5] = swap;
+	msleep(100);
+      }
+    } else {
+      cputs("rfail");
     }
-  } else {
-    cputs("rfail");
   }
   sleep(3);
 }

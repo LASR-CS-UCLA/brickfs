@@ -4,7 +4,8 @@
 */
 
 #define MAX_OPEN_FILES 256
-#define MAX_PKT_SIZE 251
+#define MAX_PKT_SIZE 253
+#define MAX_PAYLOAD_SIZE ( MAX_PKT_SIZE - 4 )
 #define MAX_TX_RETRIES 4
 
 #define BFS_PORT  0x2
@@ -220,7 +221,9 @@ int open(const char* pathname, int flags) {
 
 ssize_t write(int fd, const void* buf, size_t count) {
   unsigned char result;
-  
+  ssize_t bytes_sent = 0;
+  size_t bytes_remaining = count;
+
   cputs("swait");
   sem_wait(&bfs_semaphore);
   cputs("sgot ");
@@ -231,18 +234,39 @@ ssize_t write(int fd, const void* buf, size_t count) {
     return -1;
   }
   
-  cputs("send ");
-  if (bfs_send_recv_pkt(bfs_format_pkt(BFS_CWRTE, fd, 0, count, buf))) {
-    cputs("sendf");
-    sleep(1);
-    // set eio errno
-    sem_post(&bfs_semaphore);
-    return -1;
-  }
-  cputs("sends");
-  sleep(1);
+  while(bytes_remaining > 0) {
 
-  result = bfs_in_buffer[0] >> 4;
+    if(bytes_remaining > MAX_PAYLOAD_SIZE) {
+      count = MAX_PAYLOAD_SIZE;
+    }
+    else {
+      count = bytes_remaining;
+    }
+
+    cputs("send ");
+    if (bfs_send_recv_pkt(bfs_format_pkt(BFS_CWRTE, 
+					 fd,
+					 0,
+					 count,
+					 buf+bytes_sent))) {
+      cputs("sendf");
+      sleep(1);
+      // set eio errno
+      sem_post(&bfs_semaphore);
+      return -1;
+    }
+    cputs("sends");
+    sleep(1);
+
+    result = bfs_in_buffer[0] >> 4;
+
+    if(result) {
+      break;
+    }
+
+    bytes_sent += bfs_in_buffer[4];
+    bytes_remaining -= bfs_in_buffer[4];
+  }
 
   sem_post(&bfs_semaphore);
 
@@ -266,13 +290,16 @@ ssize_t write(int fd, const void* buf, size_t count) {
     return -1;    
   }
 
-  return bfs_in_buffer[3];
+  return bytes_sent;
 }
 
 ssize_t read(int fd, void* buf, size_t count) {
   unsigned char result;
   
   ssize_t readlen = 0;
+
+  // Force reads to request at most MAX_PAYLOAD_SIZE bytes
+  count = (count > MAX_PAYLOAD_SIZE) ? MAX_PAYLOAD_SIZE : count;
 
   cputs("swait");
   sem_wait(&bfs_semaphore);
